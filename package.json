@@ -1,0 +1,23 @@
+{
+  "name": "dsa-capstone-project-rotimitreasure",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+"scripts": {
+  "test": "node --test",
+  "demo": "node scripts/demo.js",
+  "benchmark": "node scripts/benchmark.js"
+},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rotimitreasure/dsa-capstone-project-rotimitreasure.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/rotimitreasure/dsa-capstone-project-rotimitreasure/issues"
+  },
+  "homepage": "https://github.com/rotimitreasure/dsa-capstone-project-rotimitreasure#readme"
+}
