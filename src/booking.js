@@ -5,7 +5,7 @@ class Booking {
     this.tierId = tierId;
     this.quantity = quantity;
     this.totalKobo = totalKobo;
-    this.status = "CONFIRMED";
+    this.status = "PENDING";
   }
 }
 

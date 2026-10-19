@@ -1,14 +1,15 @@
 const { Booking } = require("./booking");
 const { WaitlistQueue } = require("./waitlist");
+const { DomainError } = require("./errors");
 
 class TicketTier {
   constructor(id, name, priceKobo, capacity) {
     if (!Number.isInteger(priceKobo) || priceKobo < 0) {
-      throw new Error("INVALID_PRICE");
+      throw new DomainError("INVALID_PRICE");
     }
 
     if (!Number.isInteger(capacity) || capacity <= 0) {
-      throw new Error("INVALID_CAPACITY");
+      throw new DomainError("INVALID_CAPACITY");
     }
 
     this.id = id;
@@ -24,9 +25,13 @@ class TicketTier {
 }
 
 class Event {
-  constructor(id, name) {
+  constructor(id, name, details = {}) {
     this.id = id;
     this.name = name;
+    this.city = details.city || null;
+    this.venue = details.venue || "";
+    this.startsAt = details.startsAt || null; // ISO string
+    this.status = "DRAFT"; // becomes "PUBLISHED" through EventCatalog.publishEvent
     this.ticketTiers = new Map();
     this.bookings = new Map();
     this.waitlists = new Map();
@@ -34,7 +39,7 @@ class Event {
 
   addTicketTier(tier) {
   if (this.ticketTiers.has(tier.id)) {
-    throw new Error("DUPLICATE_TICKET_TIER");
+    throw new DomainError("DUPLICATE_TICKET_TIER");
   }
 
   this.ticketTiers.set(tier.id, tier);
@@ -46,21 +51,21 @@ getTicketTier(tierId) {
 
   book(attendeeName, tierId, quantity, reference) {
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
-      throw new Error("VALIDATION");
+      throw new DomainError("VALIDATION");
     }
 
     const tier = this.ticketTiers.get(tierId);
 
     if (!tier) {
-      throw new Error("TICKET_TIER_NOT_FOUND");
+      throw new DomainError("TICKET_TIER_NOT_FOUND");
     }
 
     if (this.bookings.has(reference)) {
-      throw new Error("DUPLICATE_BOOKING_REFERENCE");
+      throw new DomainError("DUPLICATE_BOOKING_REFERENCE");
     }
 
     if (tier.available < quantity) {
-      throw new Error("SOLD_OUT");
+      throw new DomainError("SOLD_OUT");
     }
 
     const totalKobo = tier.priceKobo * quantity;
@@ -82,13 +87,13 @@ getTicketTier(tierId) {
 
   joinWaitlist(attendeeName, tierId, quantity) {
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
-      throw new Error("VALIDATION");
+      throw new DomainError("VALIDATION");
     }
 
     const tier = this.ticketTiers.get(tierId);
 
     if (!tier) {
-      throw new Error("TICKET_TIER_NOT_FOUND");
+      throw new DomainError("TICKET_TIER_NOT_FOUND");
     }
 
     let queue = this.waitlists.get(tierId);
@@ -113,11 +118,11 @@ getTicketTier(tierId) {
     const booking = this.bookings.get(reference);
 
     if (!booking) {
-      throw new Error("BOOKING_NOT_FOUND");
+      throw new DomainError("BOOKING_NOT_FOUND");
     }
 
     if (booking.status === "CANCELLED") {
-      throw new Error("ALREADY_CANCELLED");
+      throw new DomainError("ALREADY_CANCELLED");
     }
 
     const tier = this.ticketTiers.get(booking.tierId);
