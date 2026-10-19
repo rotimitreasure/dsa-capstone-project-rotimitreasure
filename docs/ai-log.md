@@ -41,3 +41,35 @@ All 8 automated tests passed.
 The demo successfully showed an event selling out, a booking being rejected, people joining the waitlist, a booking being cancelled, and the next person in the waitlist being identified.
 
 The benchmark showed that Map.get() was substantially faster than Array.find() for the tested booking lookup scenario.
+
+## Build 2 - Search, Sorting and First Tests
+
+### Prompt 1: Build 2 prompt (docs/build-2.md)
+
+I gave Claude the Build 2 document, the user stories and my Build 1 code, and asked it to add: a merge sort I could explain (no `Array.sort`), search, filter and sort of events, publish and unpublish, and automated tests for S02, S03, S04, S05 and S06.
+
+### What Claude Returned
+
+The first answer was written for a different project layout (ES modules and an `inventory.js` file). My repository uses CommonJS and an `Event` class, so that answer did not fit. After I showed my real files, Claude rebuilt Build 2 in my style: `sorting.js` (merge sort), `eventSearch.js` (filter, sort, search), `catalog.js` (create events, add tiers, publish, public list), `errors.js`, `dates.js`, and three new test files.
+
+### Problems Found During Review
+
+- The first answer did not match my code (ES modules instead of CommonJS), so I could not use it.
+- My Build 1 `createEvent` accepted `null`, `0` and `"2026-02-31"` as valid dates, which S02 says must be rejected.
+- A test for "events with no price go last" still passed after the rule was deliberately broken, because the no-price event was always at the end of the test list. The test was too weak.
+- New bookings were `CONFIRMED`, but S06 says a new booking is `PENDING`.
+- Some rules in the prompt were unclear, so assumptions were made: date-only values are read as UTC; publishing an already published event is `INVALID_STATE`; money uses kobo (my existing name) instead of cents; booking an unpublished event is still allowed.
+
+### Changes Made
+
+- Added a hand-written, stable merge sort that returns a new array and leaves the original unchanged.
+- Added filter by text, city, date range, price and availability, and sort by date, price and availability, with ties broken by title then id.
+- Added strict date checking, so impossible dates are rejected with `VALIDATION`.
+- Changed new bookings to `PENDING` and updated the one test that expected `CONFIRMED`.
+- Strengthened the no-price-last test by shuffling the input order.
+- Wrote my own S04 criteria and tests for publishing and unpublishing.
+
+### Verification
+
+All 56 automated tests passed (8 from Build 1 and 48 new). I broke the code on purpose in five places (stability, end-of-day filtering, no-price-last, publishing without tiers, showing drafts) and the tests failed each time, so they do catch mistakes. `npm run demo` and `npm run benchmark` still run.
+

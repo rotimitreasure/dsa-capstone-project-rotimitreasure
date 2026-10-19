@@ -70,7 +70,7 @@ test("booking can be found by its reference", () => {
   const booking = event.findBooking("BK-0001");
 
   assert.equal(booking.attendeeName, "Ada");
-  assert.equal(booking.status, "CONFIRMED");
+  assert.equal(booking.status, "PENDING");
 });
 
 test("cancelling a booking releases its tickets", () => {
