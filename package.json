@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-"scripts": {
-  "test": "node --test",
-  "demo": "node scripts/demo.js",
-  "benchmark": "node scripts/benchmark.js"
-},
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "demo": "node scripts/demo.js",
+    "benchmark": "node scripts/benchmark.js"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rotimitreasure/dsa-capstone-project-rotimitreasure.git"
@@ -21,3 +22,4 @@
   },
   "homepage": "https://github.com/rotimitreasure/dsa-capstone-project-rotimitreasure#readme"
 }
+
