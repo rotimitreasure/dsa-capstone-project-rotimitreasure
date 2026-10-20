@@ -127,8 +127,10 @@ getTicketTier(tierId) {
 
     const tier = this.ticketTiers.get(booking.tierId);
 
+    // The state machine decides first. If the move is illegal (for example the
+    // booking was already refunded), this throws BEFORE any seats are released.
+    booking.moveTo("CANCELLED");
     tier.sold -= booking.quantity;
-    booking.status = "CANCELLED";
 
     return booking;
   }

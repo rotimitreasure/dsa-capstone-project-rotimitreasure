@@ -73,3 +73,33 @@ The first answer was written for a different project layout (ES modules and an `
 
 All 56 automated tests passed (8 from Build 1 and 48 new). I broke the code on purpose in five places (stability, end-of-day filtering, no-price-last, publishing without tiers, showing drafts) and the tests failed each time, so they do catch mistakes. `npm run demo` and `npm run benchmark` still run.
 
+## Build 3 - Architecture, State Machine and Server Skeleton
+
+### Prompt 1: Build 3 prompt (docs/build-3.md)
+
+I gave Claude the Build 3 document and my current code, and asked for: an architecture document with three diagrams (layers, data model, booking life cycle), a booking state machine, a small router and a web server built only on `node:http` with `/health`, a JSON 404 for unknown `/api` paths, a JSON 400 for bad JSON, safe static files, a `PORT` setting, and tests.
+
+### What Claude Returned
+
+`docs/architecture.md` with three Mermaid diagrams, `bookingStateMachine.js`, `http/router.js`, `http/app.js`, `config.js`, `server.js`, a `public/index.html`, and tests for the state machine (all 25 moves), the router, and real HTTP requests.
+
+### Problems Found During Review
+
+- The prompt assumed ES modules, a `src/domain/` folder and lowercase states. My project uses CommonJS, a flat `src/` folder and uppercase statuses (`PENDING`, `CANCELLED`), so the code was adapted to match mine.
+- My Build 1 `cancelBooking` changed the status directly, so it skipped the state machine. A refunded or checked-in booking could have released its seats. It now goes through `booking.moveTo()`, and the check happens before the seats are released. A test proves the seats stay taken.
+- The path-escape test found a real problem: the URL parser treats `//secret.txt` as a host name, so the server quietly served the wrong thing. I now read the path directly.
+- Extra safety I chose to add: hidden files like `.env` are never served, symlinks that point outside `public/` are not followed, and the real error message of a crash is only logged on the server, never sent to the client.
+- Rules that were unclear, so I decided: a wrong method on a real path gives 405; a body over 1 MB gives 413; any error that is not a known domain error becomes a plain 500; static-file errors also use the JSON error shape.
+
+### Changes Made
+
+- Added the state machine as data (5 states, 5 allowed moves, 3 final states) and made `Booking.moveTo()` the only way to change a status.
+- Added the router, the server, the config and a starter page.
+- Added the `start` script to `package.json`.
+- Wrote `docs/architecture.md`.
+
+### Verification
+
+All 123 automated tests passed (56 from earlier builds and 67 new). The new tests cover every one of the 25 state moves, the router, and real HTTP requests to `/health`, unknown paths, bad JSON, crashes and path-escape attempts. I broke the code on purpose in six places (allowing a cancelled booking to be paid, disabling the path check, leaking an error message, releasing seats too early, serving hidden files, ignoring the HTTP method) and the tests failed each time.
+
+

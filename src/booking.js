@@ -1,3 +1,5 @@
+const { assertTransition } = require("./bookingStateMachine");
+
 class Booking {
   constructor(reference, attendeeName, tierId, quantity, totalKobo) {
     this.reference = reference;
@@ -6,6 +8,14 @@ class Booking {
     this.quantity = quantity;
     this.totalKobo = totalKobo;
     this.status = "PENDING";
+  }
+
+  // Every status change goes through the state machine, so an illegal move
+  // (for example paying a cancelled booking) throws INVALID_TRANSITION.
+  moveTo(newStatus) {
+    assertTransition(this.status, newStatus);
+    this.status = newStatus;
+    return this;
   }
 }
 
