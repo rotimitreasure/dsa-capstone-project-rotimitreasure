@@ -9,12 +9,10 @@ Calls only go DOWN. Nothing calls upwards.
 
 ```mermaid
 flowchart TD
-    Client["Browser or client"] --> Routes
-    Routes["Routes<br/>src/http/app.js and router.js"] --> Services
-    Services["Services<br/>arrive in Build 4"] --> Rules
-    Services --> Data
-    Rules["Rules<br/>event.js, booking.js, bookingStateMachine.js, eventSearch.js, sorting.js"]
-    Data["Data<br/>in-memory Maps now, SQLite in Build 5"]
+    Client["Browser or client"] --> Routes["Routes"]
+    Routes --> Services["Services (Build 4)"]
+    Services --> Rules["Rules"]
+    Services --> Data["Data"]
 ```
 
 - **Routes** read the HTTP request, call one service, and turn the result or the error into an HTTP response; they may not contain any business rule and may not touch the data directly.
