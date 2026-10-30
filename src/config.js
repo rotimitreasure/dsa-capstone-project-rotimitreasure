@@ -1,5 +1,6 @@
 // Settings come from environment variables, with safe defaults.
 //   PORT=4000 npm start
+//   DB_PATH=/some/where/tickets.db npm start      (":memory:" = forget everything on exit)
 const path = require("node:path");
 
 const DEFAULT_PORT = 3000;
@@ -13,9 +14,15 @@ function getConfig(env = process.env) {
     }
     port = Number(raw);
   }
+  const databasePath =
+    env.DB_PATH && env.DB_PATH.trim() !== ""
+      ? env.DB_PATH.trim()
+      : path.join(__dirname, "..", "data", "ticketing.db");
+
   return {
     port,
     publicDir: path.join(__dirname, "..", "public"),
+    databasePath,
   };
 }
 

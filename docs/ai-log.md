@@ -134,3 +134,34 @@ I gave Claude the Build 4 document and my current code, and asked for: a reposit
 
 All 169 automated tests passed (123 from earlier builds and 46 new). The new API tests start the real server and make real HTTP calls for S02 to S07 and for cancelling. I broke the code on purpose in ten places (charging before the state check, skipping the owner check, ignoring a declined card, cancelling paid bookings, booking drafts, publishing someone else's event, searching drafts, reading drafts, skipping the user check, wrong status for a declined card) and the tests failed each time. I also ran every `curl` command in `docs/api-examples.md` against a live server and each one gave the answer the document promises.
 
+
+## Build 5 - SQLite persistence and the overselling bug
+
+### Prompt 1 and 2: Build 5 prompts (docs/build-5.md)
+
+I gave Claude the Build 5 document and my current code, and asked for: SQL tables with constraints, a SQLite repository with the same methods as the memory one, a script to fill the database, and a reproduction of the overselling bug (50 people booking the last seat at the same moment), then a fix in the database, with tests.
+
+### What Claude Returned
+
+`src/db/schema.sql` and `connection.js`, `src/repositories/sqlite.js`, a `scripts/seed.js`, a demo that shows the bug before and after the fix (`npm run oversell`), and new tests for the constraints, both repositories, the stampede and a restart.
+
+### Problems Found During Review
+
+- The bug is real. My services loaded a whole event, changed the seat count in JavaScript and saved it back. With a database, 50 requests all load the event while a seat is still free, so all 50 pass the check. The demo shows 50 bookings for 1 seat, and the `sold` column still says 1, because every single write looks valid. The CHECK constraint cannot notice it.
+- The fix is one atomic statement: `UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity`. If it changes 0 rows, the booking is refused with `SOLD_OUT`. The check and the write are the same statement, so nothing can happen between them.
+- Why not a lock variable? It only lives inside one running copy of the program, so it fails with two servers, it can stay locked after an error, and it is easy to forget. Why not check twice? The seat can still be taken between the second check and the write; only one statement that checks and writes together has no gap.
+- Saving a whole event from an old copy would have wiped out other people's seats and bookings. `saveEvent` now saves only the event and its tier definitions, and seats change only through `createBooking` and `cancelBooking`.
+- Paying and cancelling could undo each other from an old copy. Status changes are now compare-and-set (`WHERE status = the status I saw`), and cancelling releases the seats exactly once.
+- A shared test run against both repositories found a mismatch I had not noticed: cancelling an already cancelled booking gave `ALREADY_CANCELLED` in memory but `INVALID_TRANSITION` in SQLite. I fixed SQLite to match.
+- Rules that were unclear, so I decided: Node's built-in `node:sqlite` is used, so nothing is installed; a `users` row is created the first time an `x-user-id` is seen; the waitlist is not stored in the database yet; the database file is `data/ticketing.db`, and `DB_PATH` can change it.
+- Known limitation, left on purpose: the card is charged before the booking is marked paid. If two payments or a cancel happen at the same moment, the booking can no longer be marked paid twice, but a card could still be charged without the booking being paid. Handling that is for a later build.
+
+### Changes Made
+
+- Added the schema, the connection, the SQLite repository and the `oversell`, `seed` scripts.
+- Split `Event.book` into `prepareBooking` (check and price, no seats) and `commitBooking` (take the seats in memory). The booking service now calls `repository.createBooking`, `cancelBooking` and `changeBookingStatus`.
+- The server now uses SQLite, so the data survives a restart.
+
+### Verification
+
+All 212 automated tests passed (169 from earlier builds and 43 new), and the whole suite also passes with the memory repository. The new tests cover every constraint, the same checks on both repositories, 50 people asking for the last seat at once (in code and through real HTTP requests), SQL injection text, and a server restart. A test also runs the naive "read, check, write" version and shows it really does oversell, which proves the test can catch the bug. I broke the code on purpose in eight places, including removing the fix: with the guard removed, 9 tests fail.

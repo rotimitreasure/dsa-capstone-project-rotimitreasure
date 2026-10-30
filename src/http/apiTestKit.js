@@ -10,6 +10,8 @@ const { createApp } = require("./app");
 const { createRouter } = require("./router");
 const { registerRoutes } = require("./routes");
 const { createMemoryRepository } = require("../repositories/memory");
+const { openDatabase } = require("../db/connection");
+const { createSqliteRepository } = require("../repositories/sqlite");
 const { createMockPaymentGateway } = require("../lib/mockPaymentGateway");
 const { createEventService } = require("../services/eventService");
 const { createBookingService } = require("../services/bookingService");
@@ -31,7 +33,11 @@ const eventFields = (extra = {}) => ({
 });
 
 function startTestServer() {
-  const repository = createMemoryRepository();
+  // SQLite (in memory) by default, like the real server. TEST_REPO=memory uses the other one.
+  const repository =
+    process.env.TEST_REPO === "memory"
+      ? createMemoryRepository()
+      : createSqliteRepository(openDatabase(":memory:"));
   const gateway = createMockPaymentGateway();
   const router = createRouter();
   registerRoutes(router, {
@@ -49,6 +55,7 @@ function startTestServer() {
 
   async function stop() {
     await new Promise((resolve) => server.close(resolve));
+    await repository.close();
     fs.rmSync(publicDir, { recursive: true, force: true });
   }
 
@@ -99,3 +106,4 @@ function startTestServer() {
 }
 
 module.exports = { startTestServer, assertError, eventFields };
+

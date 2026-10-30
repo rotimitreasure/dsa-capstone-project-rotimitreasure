@@ -50,7 +50,10 @@ getTicketTier(tierId) {
   return this.ticketTiers.get(tierId);
 }
 
-  book(attendeeName, tierId, quantity, reference, ownerId = null) {
+  // Checks the request and works out the price. It does NOT take any seats and
+  // does NOT store anything. The repository takes the seats (see commitBooking
+  // for the in-memory version, and repositories/sqlite.js for the real one).
+  prepareBooking(attendeeName, tierId, quantity, reference, ownerId = null) {
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
       throw new DomainError("VALIDATION");
     }
@@ -65,26 +68,37 @@ getTicketTier(tierId) {
       throw new DomainError("DUPLICATE_BOOKING_REFERENCE");
     }
 
-    if (tier.available < quantity) {
+    const totalKobo = tier.priceKobo * quantity;
+
+    return new Booking(reference, attendeeName, tierId, quantity, totalKobo, ownerId);
+  }
+
+  // Takes the seats and stores the booking, all in memory.
+  commitBooking(booking) {
+    const tier = this.ticketTiers.get(booking.tierId);
+
+    if (!tier) {
+      throw new DomainError("TICKET_TIER_NOT_FOUND");
+    }
+
+    if (this.bookings.has(booking.reference)) {
+      throw new DomainError("DUPLICATE_BOOKING_REFERENCE");
+    }
+
+    if (tier.available < booking.quantity) {
       throw new DomainError("SOLD_OUT");
     }
 
-    const totalKobo = tier.priceKobo * quantity;
-
-    tier.sold += quantity;
-
-    const booking = new Booking(
-      reference,
-      attendeeName,
-      tierId,
-      quantity,
-      totalKobo,
-      ownerId
-    );
-
-    this.bookings.set(reference, booking);
+    tier.sold += booking.quantity;
+    this.bookings.set(booking.reference, booking);
 
     return booking;
+  }
+
+  book(attendeeName, tierId, quantity, reference, ownerId = null) {
+    return this.commitBooking(
+      this.prepareBooking(attendeeName, tierId, quantity, reference, ownerId)
+    );
   }
 
   joinWaitlist(attendeeName, tierId, quantity) {
