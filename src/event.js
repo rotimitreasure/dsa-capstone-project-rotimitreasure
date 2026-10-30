@@ -31,6 +31,7 @@ class Event {
     this.city = details.city || null;
     this.venue = details.venue || "";
     this.startsAt = details.startsAt || null; // ISO string
+    this.organizerId = details.organizerId || null; // who created it (x-user-id until Build 7)
     this.status = "DRAFT"; // becomes "PUBLISHED" through EventCatalog.publishEvent
     this.ticketTiers = new Map();
     this.bookings = new Map();
@@ -49,7 +50,7 @@ getTicketTier(tierId) {
   return this.ticketTiers.get(tierId);
 }
 
-  book(attendeeName, tierId, quantity, reference) {
+  book(attendeeName, tierId, quantity, reference, ownerId = null) {
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
       throw new DomainError("VALIDATION");
     }
@@ -77,7 +78,8 @@ getTicketTier(tierId) {
       attendeeName,
       tierId,
       quantity,
-      totalKobo
+      totalKobo,
+      ownerId
     );
 
     this.bookings.set(reference, booking);

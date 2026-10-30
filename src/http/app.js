@@ -34,6 +34,9 @@ const ERRORS = {
   DUPLICATE_BOOKING_REFERENCE: [409, "That booking reference is already used"],
   DUPLICATE_TICKET_TIER: [409, "That ticket tier already exists"],
   PAYLOAD_TOO_LARGE: [413, "The request body is too large"],
+  UNAUTHENTICATED: [401, "Send your user id in the x-user-id header"],
+  FORBIDDEN: [403, "You are not allowed to do that"],
+  PAYMENT_DECLINED: [402, "The payment was declined"],
 };
 
 const CONTENT_TYPES = {
@@ -169,7 +172,7 @@ async function serveStatic(publicDir, pathname, method, res) {
 // ---- the app -----------------------------------------------------------------
 
 // createApp returns a node:http Server that is NOT listening yet.
-// Handlers get ({ params, query, body }) and return { status, body }.
+// Handlers get ({ params, query, body, headers }) and return { status, body }.
 function createApp({
   router = createRouter(),
   publicDir = path.join(__dirname, "..", "..", "public"),
@@ -187,7 +190,7 @@ function createApp({
     const match = router.match(method, pathname);
     if (match) {
       const body = BODY_METHODS.has(method) ? await readJsonBody(req) : undefined;
-      const result = (await match.handler({ params: match.params, query, body })) || {};
+      const result = (await match.handler({ params: match.params, query, body, headers: req.headers })) || {};
       const status = result.status ?? 200;
       if (status === 204 || result.body === undefined) {
         res.writeHead(status, { "X-Content-Type-Options": "nosniff" });
