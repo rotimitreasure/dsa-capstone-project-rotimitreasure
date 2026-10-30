@@ -27,7 +27,7 @@ flowchart TD
 | Routes | `src/http/routes.js`, `src/http/app.js`, `src/http/router.js`, `src/server.js` | The API. `routes.js` calls one service per request. |
 | Services | `src/services/eventService.js`, `src/services/bookingService.js` | One use case per method. They receive the repository and the payment gateway as arguments. |
 | Rules | `src/event.js`, `src/booking.js`, `src/bookingStateMachine.js`, `src/eventRules.js`, `src/eventSearch.js`, `src/sorting.js`, `src/dates.js`, `src/errors.js` | Plain JavaScript, no HTTP, no storage. |
-| Data | `src/repositories/memory.js` | In memory for now. Build 5 replaces this one file with SQLite. |
+| Data | `src/repositories/sqlite.js`, `src/db/schema.sql`, `src/db/connection.js` | SQLite, in the file `data/ticketing.db`. `src/repositories/memory.js` offers the same methods and is the reference the tests compare against. |
 | Outside world | `src/lib/mockPaymentGateway.js` | A pretend payment company. It only ever sees a token, never a card number. |
 
 `src/catalog.js` is the simple list from Build 2. The services do not use it, but both share the same rules in `eventRules.js`.
@@ -74,7 +74,7 @@ erDiagram
 
 Notes:
 - Money is always a whole number of kobo, never a decimal.
-- `USER` arrives in Build 7. Until then the `x-user-id` header names the user, and a booking keeps that id as its owner.
+- `USER` rows are created the first time an `x-user-id` is seen. Real accounts arrive in Build 7.
 - `EVENT.status` is `DRAFT` or `PUBLISHED`. `BOOKING.status` follows the life cycle below.
 - Seats left = `capacity - sold`, worked out when needed, never stored twice.
 
@@ -102,3 +102,24 @@ stateDiagram-v2
 | CHECKED_IN | none (final) |
 
 Every other move is refused with `INVALID_TRANSITION`, for example paying a cancelled booking. The table lives in `src/bookingStateMachine.js`, and `Booking.moveTo()` is the only way a status changes.
+
+## 4. How seats are protected
+
+Seats are counted by the DATABASE, never by the JavaScript copy of an event. A copy is only a picture taken earlier, and by the time we use it, other requests may already have taken the seats.
+
+```sql
+UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity
+```
+
+This one statement checks that there is room AND takes the seats, so nothing can happen in between. If it changed 0 rows, someone else got the seats first and the answer is `SOLD_OUT`.
+
+- **Why not a lock variable?** It only exists inside one running copy of the program, so it fails with two servers, it can stay locked after an error, and it is easy to forget.
+- **Why not check twice?** The seat can still be taken in the gap between the second check and the write. Only a single statement that checks and writes together has no gap.
+- **The last line of defence:** the table has `CHECK (sold >= 0 AND sold <= capacity)`, so the database itself refuses to hold more sold seats than capacity.
+
+Three more rules keep the data safe:
+- `saveEvent` saves the event and its tier definitions only. It never writes `sold` or bookings, because a saved copy could be out of date.
+- A booking changes status only if it still has the status we saw when we loaded it (compare-and-set), so a stale copy cannot undo what someone else did.
+- Every query uses `?` placeholders. SQL is never built by joining text.
+
+

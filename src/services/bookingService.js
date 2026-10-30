@@ -40,8 +40,12 @@ function createBookingService({ repository, paymentGateway, generateReference = 
       if (!event || event.status !== "PUBLISHED") throw new DomainError("NOT_FOUND");
 
       const reference = await freshReference();
-      const booking = event.book(userId, tierId, quantity, reference, userId);
-      await repository.saveEvent(event);
+      // 1. check the request and work out the price (no seats are taken here)
+      const booking = event.prepareBooking(userId, tierId, quantity, reference, userId);
+      // 2. take the seats. The repository does this atomically and throws
+      //    SOLD_OUT if someone else got them first. Never check seats here:
+      //    this copy of the event may already be out of date.
+      await repository.createBooking(event, booking);
       return bookingView(event, booking);
     },
 
@@ -64,20 +68,23 @@ function createBookingService({ repository, paymentGateway, generateReference = 
       });
       if (!result.ok) throw new DomainError("PAYMENT_DECLINED", { reason: result.reason });
 
-      booking.moveTo("PAID");
-      await repository.saveEvent(event);
-      return bookingView(event, booking);
+      // Compare-and-set: it only works if the booking is still PENDING.
+      const paid = await repository.changeBookingStatus(event, booking, "PAID");
+      return bookingView(event, paid);
     },
 
     // Unpaid bookings only for now. Refunds for paid bookings come later.
     async cancelBooking(userId, reference) {
       const { event, booking } = await loadOwnedBooking(userId, reference);
+      if (booking.status === "CANCELLED") throw new DomainError("ALREADY_CANCELLED");
       if (booking.status === "PAID") throw new DomainError("INVALID_STATE");
-      event.cancelBooking(booking.reference); // frees the seats; the state machine decides first
-      await repository.saveEvent(event);
-      return bookingView(event, booking);
+      // The repository gives the seats back, exactly once, and the state
+      // machine refuses illegal moves (for example a refunded booking).
+      const cancelled = await repository.cancelBooking(event, booking);
+      return bookingView(event, cancelled);
     },
   };
 }
 
 module.exports = { createBookingService };
+

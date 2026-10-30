@@ -7,7 +7,9 @@
     "start": "node src/server.js",
     "test": "node --test",
     "demo": "node scripts/demo.js",
-    "benchmark": "node scripts/benchmark.js"
+    "benchmark": "node scripts/benchmark.js",
+    "seed": "node scripts/seed.js",
+    "oversell": "node scripts/oversell-demo.js"
   },
   "repository": {
     "type": "git",
@@ -22,4 +24,3 @@
   },
   "homepage": "https://github.com/rotimitreasure/dsa-capstone-project-rotimitreasure#readme"
 }
-

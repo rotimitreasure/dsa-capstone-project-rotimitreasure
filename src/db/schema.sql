@@ -1,0 +1,48 @@
+-- The database tables. Safe to run many times (IF NOT EXISTS), so the server
+-- can run it every time it starts. Money is a whole number of kobo.
+
+-- Until real login (Build 7), a user is just the id sent in the x-user-id header.
+CREATE TABLE IF NOT EXISTS users (
+  id          TEXT PRIMARY KEY,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id            TEXT PRIMARY KEY,
+  title         TEXT NOT NULL CHECK (length(trim(title)) > 0),
+  city          TEXT NOT NULL CHECK (length(trim(city)) > 0),
+  venue         TEXT NOT NULL DEFAULT '',
+  starts_at     TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'PUBLISHED')),
+  organizer_id  TEXT REFERENCES users (id),
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS ticket_tiers (
+  id          TEXT PRIMARY KEY,
+  event_id    TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  name        TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  price_kobo  INTEGER NOT NULL CHECK (price_kobo >= 0),
+  capacity    INTEGER NOT NULL CHECK (capacity >= 1),
+  sold        INTEGER NOT NULL DEFAULT 0,
+  -- The last line of defence: whatever the JavaScript does, the database
+  -- itself refuses to hold more sold seats than capacity.
+  CHECK (sold >= 0 AND sold <= capacity)
+);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  reference      TEXT NOT NULL UNIQUE,
+  event_id       TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  tier_id        TEXT NOT NULL REFERENCES ticket_tiers (id) ON DELETE CASCADE,
+  owner_id       TEXT REFERENCES users (id),
+  attendee_name  TEXT NOT NULL,
+  quantity       INTEGER NOT NULL CHECK (quantity >= 1 AND quantity <= 10),
+  total_kobo     INTEGER NOT NULL CHECK (total_kobo >= 0),
+  status         TEXT NOT NULL CHECK (status IN ('PENDING', 'PAID', 'CANCELLED', 'REFUNDED', 'CHECKED_IN')),
+  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_tiers_event ON ticket_tiers (event_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_event ON bookings (event_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_tier ON bookings (tier_id);
