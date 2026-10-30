@@ -10,7 +10,7 @@ Calls only go DOWN. Nothing calls upwards.
 ```mermaid
 flowchart TD
     Client["Browser or client"] --> Routes["Routes"]
-    Routes --> Services["Services (Build 4)"]
+    Routes --> Services["Services"]
     Services --> Rules["Rules"]
     Services --> Data["Data"]
 ```
@@ -24,10 +24,13 @@ flowchart TD
 
 | Layer | Files now | Note |
 |---|---|---|
-| Routes | `src/http/app.js`, `src/http/router.js`, `src/server.js` | Only `/health` and static files so far. |
-| Services | none yet | Build 4 adds them. `catalog.js` is the first step. |
-| Rules | `src/event.js`, `src/booking.js`, `src/bookingStateMachine.js`, `src/eventSearch.js`, `src/sorting.js`, `src/dates.js`, `src/errors.js` | Plain JavaScript, no HTTP. |
-| Data | `Map`s inside `Event` and `EventCatalog` | Replaced by a repository and SQLite in Build 4 and 5. |
+| Routes | `src/http/routes.js`, `src/http/app.js`, `src/http/router.js`, `src/server.js` | The API. `routes.js` calls one service per request. |
+| Services | `src/services/eventService.js`, `src/services/bookingService.js` | One use case per method. They receive the repository and the payment gateway as arguments. |
+| Rules | `src/event.js`, `src/booking.js`, `src/bookingStateMachine.js`, `src/eventRules.js`, `src/eventSearch.js`, `src/sorting.js`, `src/dates.js`, `src/errors.js` | Plain JavaScript, no HTTP, no storage. |
+| Data | `src/repositories/memory.js` | In memory for now. Build 5 replaces this one file with SQLite. |
+| Outside world | `src/lib/mockPaymentGateway.js` | A pretend payment company. It only ever sees a token, never a card number. |
+
+`src/catalog.js` is the simple list from Build 2. The services do not use it, but both share the same rules in `eventRules.js`.
 
 ## 2. The data model
 
@@ -71,7 +74,7 @@ erDiagram
 
 Notes:
 - Money is always a whole number of kobo, never a decimal.
-- `USER` arrives in Build 7. Until then a booking only keeps `attendeeName`.
+- `USER` arrives in Build 7. Until then the `x-user-id` header names the user, and a booking keeps that id as its owner.
 - `EVENT.status` is `DRAFT` or `PUBLISHED`. `BOOKING.status` follows the life cycle below.
 - Seats left = `capacity - sold`, worked out when needed, never stored twice.
 

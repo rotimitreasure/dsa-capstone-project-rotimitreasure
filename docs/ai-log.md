@@ -103,3 +103,34 @@ I gave Claude the Build 3 document and my current code, and asked for: an archit
 All 123 automated tests passed (56 from earlier builds and 67 new). The new tests cover every one of the 25 state moves, the router, and real HTTP requests to `/health`, unknown paths, bad JSON, crashes and path-escape attempts. I broke the code on purpose in six places (allowing a cancelled booking to be paid, disabling the path check, leaking an error message, releasing seats too early, serving hidden files, ignoring the HTTP method) and the tests failed each time.
 
 
+## Build 4 - Working REST API (in memory)
+
+### Prompt 1: Build 4 prompt (docs/build-4.md)
+
+I gave Claude the Build 4 document and my current code, and asked for: a repository, event and booking services, a mock payment gateway, the API routes (create event, add tier, publish, search, book, pay, cancel), `docs/api-examples.md`, and API tests that start the real server.
+
+### What Claude Returned
+
+`src/repositories/memory.js`, `src/services/eventService.js` and `bookingService.js`, `src/lib/mockPaymentGateway.js`, `src/http/routes.js`, a shared `src/eventRules.js`, `docs/api-examples.md`, and tests for the API, the gateway and the repository.
+
+### Problems Found During Review
+
+- The prompt assumed ES modules, `src/domain/` and cents. My project uses CommonJS, a flat `src/` and kobo, so the code was adapted to match mine.
+- My `Booking` had no owner, so "only the person who made the booking can pay it" was impossible. I added `ownerId` to `Booking` and `organizerId` to `Event`.
+- My Build 2 `EventCatalog` kept its own storage and its own copy of the event rules. The services need the repository instead, and copying the rules would have broken the "do not copy them" instruction. The rules now live once in `eventRules.js`, and the catalog and services both use them.
+- Payment order matters: the state machine must be asked BEFORE the card is charged. If it were asked after, a cancelled or already paid booking would be charged first and refused afterwards. A test counts the charges to prove it.
+- In Build 2 I left booking a draft event allowed. The booking service now treats a draft as not found.
+- Rules that were unclear, so I decided: only the organizer who created an event can add tiers or publish it (403); a missing `x-user-id` is 401; a declined card is 402; the payment token `tok_success` works and every other token is declined; a paid booking cannot be cancelled yet (409 `INVALID_STATE`).
+- I added two routes the prompt did not list: `unpublish` (S04 needs it) and `GET /api/events/:id` (attendees need the tier ids to book).
+- Known limitation, left on purpose because the prompt says no locks yet: two payment requests for the same booking at the same moment could both reach the gateway. Concurrency is for a later build.
+
+### Changes Made
+
+- Added the repository, two services, the mock gateway and the routes, and wired them together in `server.js`.
+- Added the error codes `UNAUTHENTICATED` (401), `FORBIDDEN` (403) and `PAYMENT_DECLINED` (402). Every error still has the same shape.
+- Wrote `docs/api-examples.md` and updated `docs/architecture.md`.
+
+### Verification
+
+All 169 automated tests passed (123 from earlier builds and 46 new). The new API tests start the real server and make real HTTP calls for S02 to S07 and for cancelling. I broke the code on purpose in ten places (charging before the state check, skipping the owner check, ignoring a declined card, cancelling paid bookings, booking drafts, publishing someone else's event, searching drafts, reading drafts, skipping the user check, wrong status for a declined card) and the tests failed each time. I also ran every `curl` command in `docs/api-examples.md` against a live server and each one gave the answer the document promises.
+

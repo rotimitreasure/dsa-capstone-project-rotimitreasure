@@ -1,6 +1,15 @@
 // Start the server:  npm start        (or:  PORT=4000 npm start)
+//
+// This file only PLUGS THE PARTS TOGETHER:
+//   repository + payment gateway -> services -> routes -> server
 const { getConfig } = require("./config");
 const { createApp } = require("./http/app");
+const { createRouter } = require("./http/router");
+const { registerRoutes } = require("./http/routes");
+const { createMemoryRepository } = require("./repositories/memory");
+const { createMockPaymentGateway } = require("./lib/mockPaymentGateway");
+const { createEventService } = require("./services/eventService");
+const { createBookingService } = require("./services/bookingService");
 
 let config;
 try {
@@ -10,11 +19,19 @@ try {
   process.exit(1);
 }
 
-const server = createApp({ publicDir: config.publicDir });
+const repository = createMemoryRepository();
+const paymentGateway = createMockPaymentGateway();
+const eventService = createEventService({ repository });
+const bookingService = createBookingService({ repository, paymentGateway });
+
+const router = createRouter();
+registerRoutes(router, { eventService, bookingService });
+
+const server = createApp({ router, publicDir: config.publicDir });
 
 server.listen(config.port, () => {
   console.log(`Server running at http://localhost:${server.address().port}`);
-  console.log("Try:  /health");
+  console.log("Try:  /health   or see docs/api-examples.md");
 });
 
 // Ctrl+C stops the server cleanly.
