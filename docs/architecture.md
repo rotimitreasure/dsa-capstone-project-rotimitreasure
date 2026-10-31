@@ -122,4 +122,24 @@ Three more rules keep the data safe:
 - A booking changes status only if it still has the status we saw when we loaded it (compare-and-set), so a stale copy cannot undo what someone else did.
 - Every query uses `?` placeholders. SQL is never built by joining text.
 
+## 5. The website
+
+The website lives in `public/` and is plain HTML, CSS and JavaScript (ES modules, no framework, no build step). The server only hands the files out.
+
+| File | Job |
+|---|---|
+| `public/index.html`, `public/event.html` | The two pages: browse events, and one event with checkout |
+| `public/js/pages/*.js` | One script per page. They draw the page and react to clicks |
+| `public/js/api.js` | **The only file that gets data.** Pages call `listEvents`, `getEvent`, `createBooking`, `pay`, `cancelBooking` |
+| `public/js/mockData.js` | Fake events, used by `api.js` until Build 7 |
+| `public/js/format.js`, `rules.js` | Pure functions: money, dates, the countdown, quantity and card checks |
+| `public/js/ui.js` | `el()` builds page elements. Data is shown as text, never as HTML |
+
+Rules the website follows:
+- Pages never call `fetch`. Build 7 changes `api.js` only.
+- Data is put on the page as text (`textContent`), never with `innerHTML`, so a title like `<img onerror=...>` shows as letters and does nothing.
+- Money is formatted in one function, `formatPrice`: 250000 kobo shows as ₦2,500.
+- The card number never leaves `checkout.js`. Only a payment token goes to `api.pay`.
+- The screen checks (quantity, card fields) only help people sooner. The server checks everything again.
+- The 10 minute seat hold is a countdown on the screen. The server does not expire held seats yet.
 

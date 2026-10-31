@@ -3,11 +3,59 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Event Ticketing</title>
+    <title>Find an event - Event Ticketing</title>
+    <link rel="stylesheet" href="css/styles.css" />
+    <script type="module" src="js/pages/home.js"></script>
   </head>
   <body>
-    <h1>Event Ticketing</h1>
-    <p>The server is running. The real pages arrive in Build 6.</p>
-    <p><a href="/health">Check /health</a></p>
+    <a class="skip-link" href="#results-heading">Skip to the events</a>
+    <header class="site-header">
+      <a class="brand" href="index.html">Event Ticketing</a>
+    </header>
+
+    <main>
+      <h1>Find an event</h1>
+      <noscript><p class="notice">This site needs JavaScript to show events.</p></noscript>
+
+      <form id="filters" class="filters" role="search" aria-label="Search events" novalidate>
+        <div class="field">
+          <label for="q">Search by title or venue</label>
+          <input id="q" name="q" type="search" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="city">City</label>
+          <select id="city" name="city">
+            <option value="">All cities</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="maxPrice">Maximum price (₦)</label>
+          <input id="maxPrice" name="maxPrice" type="text" inputmode="numeric" autocomplete="off" aria-describedby="maxPrice-error" />
+          <p id="maxPrice-error" class="field-error" role="alert"></p>
+        </div>
+        <div class="field">
+          <label for="sortBy">Sort by</label>
+          <select id="sortBy" name="sortBy">
+            <option value="date">Date (soonest first)</option>
+            <option value="price">Price (lowest first)</option>
+            <option value="availability">Most seats left</option>
+          </select>
+        </div>
+        <div class="field check">
+          <label><input id="onlyAvailable" name="onlyAvailable" type="checkbox" /> Only events with seats left</label>
+        </div>
+        <div class="actions">
+          <button type="submit">Search</button>
+          <button id="reset-filters" type="button" class="secondary">Reset</button>
+        </div>
+      </form>
+
+      <section aria-labelledby="results-heading">
+        <h2 id="results-heading" tabindex="-1">Events</h2>
+        <p id="result-count" role="status" aria-live="polite">Loading events...</p>
+        <div id="error" role="alert"></div>
+        <ul id="results" class="cards" aria-busy="true"></ul>
+      </section>
+    </main>
   </body>
 </html>
