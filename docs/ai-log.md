@@ -165,3 +165,34 @@ I gave Claude the Build 5 document and my current code, and asked for: SQL table
 ### Verification
 
 All 212 automated tests passed (169 from earlier builds and 43 new), and the whole suite also passes with the memory repository. The new tests cover every constraint, the same checks on both repositories, 50 people asking for the last seat at once (in code and through real HTTP requests), SQL injection text, and a server restart. A test also runs the naive "read, check, write" version and shows it really does oversell, which proves the test can catch the bug. I broke the code on purpose in eight places, including removing the fix: with the guard removed, 9 tests fail.
+
+
+## Build 6 - Frontend on mock data
+
+### Prompt 1: Build 6 prompt (docs/build-6.md)
+
+I gave Claude the Build 6 document and my current code, and asked for: a home page (search, city, maximum price, sort), an event page (tiers, quantity, checkout with a countdown, mock card payment), `ui.js` with an `el()` helper, `mockData.js` and `api.js`, the page scripts, and the styles.
+
+### What Claude Returned
+
+`public/index.html` and `event.html`, `public/css/styles.css`, `public/js/` with `ui.js`, `format.js`, `rules.js`, `mockData.js`, `api.js` and `pages/home.js`, `event.js`, `checkout.js`, plus tests.
+
+### Problems Found During Review
+
+- I tested the real pages in a real browser (Chromium at phone size) and found a bug that reading the code would not show. My Reset button had `id="reset"` inside the form, and that replaced the form's own `reset()` method, so the button did nothing. I renamed it to `reset-filters`.
+- Two small screen problems showed in screenshots: a leftover "Checkout" heading above "Booking confirmed", and an old quantity error that stayed visible while checkout was open. Both fixed.
+- The prompt says prices in cents, but my project uses kobo, so everything is kobo and `formatPrice` shows 250000 as ₦2,500.
+- The prompt lists four api functions. I added `cancelBooking`, because the checkout needs to give the seats back when the person cancels or the hold runs out.
+- `api.js` must behave like the real server, so a test compares it with the real API: the same fields, the same error codes and messages, and the same search results as my server's own search code.
+- The card number never reaches `api.pay`. Only a token does (`tok_success` or `tok_declined`). A test checks this in the code.
+- Rules that were unclear, so I decided: times show in Nigerian time (Africa/Lagos); the hold lasts 10 minutes; the filters are kept in the address bar so Back from an event brings them back; only two test cards are declined; the website tests copy `public/js` to a temporary folder to load it, because my project says `"type": "commonjs"`.
+- Known limitation, left on purpose: the 10 minute hold is only a countdown on the screen. If someone closes the tab, the server still keeps their seats, because the server does not expire held seats yet. That needs a later build.
+
+### Changes Made
+
+- Built the two pages, the checkout with its countdown and declined-card retry, and the sold-out marking (a text badge and a disabled button).
+- Kept all data access in `api.js`, so Build 7 only changes that one file.
+
+### Verification
+
+All 246 automated tests passed (212 from earlier builds and 34 new). The new tests cover formatting and rules, the fake API against the real server, and the website files (every import exists, no `innerHTML`, no `fetch` in pages, every control has a label). I also ran 91 checks in a real browser at 390 px and 320 px wide: searching, filtering, sorting, booking, the sold-out tier, the quantity limits, a declined card then a good card, cancelling, the hold running out, an attack title shown as plain text, labels, tap sizes and no sideways scrolling. I broke the website on purpose in 13 places (for example using `innerHTML`, a typo in an import, sending the card number) and the tests failed each time.

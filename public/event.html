@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Event - Event Ticketing</title>
+    <link rel="stylesheet" href="css/styles.css" />
+    <script type="module" src="js/pages/event.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to the event</a>
+    <header class="site-header">
+      <a class="brand" href="index.html">Event Ticketing</a>
+    </header>
+
+    <main id="main">
+      <p><a href="index.html">&larr; All events</a></p>
+      <noscript><p class="notice">This site needs JavaScript to show events.</p></noscript>
+      <p id="page-message" class="notice" role="status" aria-live="polite" hidden></p>
+      <div id="event-error" role="alert"></div>
+
+      <article id="event" aria-busy="true"><p>Loading event...</p></article>
+
+      <section id="checkout" aria-labelledby="checkout-heading" hidden>
+        <h2 id="checkout-heading" tabindex="-1">Checkout</h2>
+
+        <div id="checkout-flow">
+          <dl id="summary" class="summary"></dl>
+          <p class="hold">Your seats are held for <strong id="countdown" role="timer" aria-live="off">10:00</strong></p>
+          <p id="hold-status" role="status" aria-live="polite"></p>
+
+          <form id="pay-form" novalidate>
+            <fieldset id="pay-fields">
+              <legend>Pay with a card (test payment)</legend>
+              <p class="hint">No real money moves. Card 4242 4242 4242 4242 works. Card 4000 0000 0000 0002 is declined.</p>
+              <div class="field">
+                <label for="card-name">Name on card</label>
+                <input id="card-name" type="text" autocomplete="cc-name" aria-describedby="card-name-error" />
+                <p id="card-name-error" class="field-error"></p>
+              </div>
+              <div class="field">
+                <label for="card-number">Card number</label>
+                <input id="card-number" type="text" inputmode="numeric" autocomplete="cc-number" aria-describedby="card-number-error" />
+                <p id="card-number-error" class="field-error"></p>
+              </div>
+              <div class="row">
+                <div class="field">
+                  <label for="card-expiry">Expiry (MM/YY)</label>
+                  <input id="card-expiry" type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" aria-describedby="card-expiry-error" />
+                  <p id="card-expiry-error" class="field-error"></p>
+                </div>
+                <div class="field">
+                  <label for="card-cvc">Security code</label>
+                  <input id="card-cvc" type="text" inputmode="numeric" autocomplete="cc-csc" maxlength="4" aria-describedby="card-cvc-error" />
+                  <p id="card-cvc-error" class="field-error"></p>
+                </div>
+              </div>
+            </fieldset>
+            <p id="pay-error" class="form-error" role="alert"></p>
+            <div class="actions">
+              <button id="pay-button" type="submit">Pay</button>
+              <button id="cancel-button" type="button" class="secondary">Cancel booking</button>
+            </div>
+          </form>
+
+          <div id="expired" hidden>
+            <p class="form-error">Time is up. Your hold has expired and the seats were released.</p>
+            <button id="restart-button" type="button">Choose tickets again</button>
+          </div>
+        </div>
+
+        <div id="confirmation" hidden>
+          <h2 id="confirmation-heading" tabindex="-1">Booking confirmed</h2>
+          <p>Your reference code is</p>
+          <p id="reference" class="reference"></p>
+          <p>Keep it safe. You need it to find your booking.</p>
+          <dl id="confirmation-details" class="summary"></dl>
+          <p><a href="index.html">Back to all events</a></p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
