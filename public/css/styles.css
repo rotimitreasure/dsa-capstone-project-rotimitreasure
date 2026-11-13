@@ -26,7 +26,7 @@ a { color: var(--accent); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .skip-link { position: absolute; left: -999px; top: 0; background: var(--accent); color: var(--accent-text); padding: 0.75rem 1rem; z-index: 10; }
 .skip-link:focus { left: 0; }
-.site-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.75rem 1rem; }
+.site-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.5rem 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; }
 .brand { font-weight: 700; color: var(--text); text-decoration: none; }
 .notice { background: var(--warn-bg); color: var(--warn); padding: 0.75rem; border-radius: var(--radius); }
 
@@ -56,8 +56,9 @@ button:disabled { cursor: not-allowed; color: var(--muted); background: var(--su
 .cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
 .card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
 .card h3 a { color: var(--text); text-decoration: none; }
-.card h3 a::after { content: ""; position: absolute; inset: 0; } /* the whole card is tappable */
-.card:hover { border-color: var(--accent); }
+/* Only on the home page cards: the whole card is tappable. Cards that hold buttons or forms must NOT have it. */
+.card-link h3 a::after { content: ""; position: absolute; inset: 0; }
+.card-link:hover { border-color: var(--accent); }
 .meta, .price, .seats { margin: 0.25rem 0 0; }
 .meta { color: var(--muted); font-size: 0.95rem; }
 .price { font-weight: 700; }
@@ -92,3 +93,28 @@ button:disabled { cursor: not-allowed; color: var(--muted); background: var(--su
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .tier-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .tier-fieldset:disabled .tier { opacity: 0.7; }
+
+/* the menu */
+.site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
+.site-nav a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.site-nav a[aria-current="page"] { color: var(--text); text-decoration: none; border-bottom: 3px solid var(--accent); }
+.who { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+button.small { min-height: 44px; padding: 0.25rem 0.9rem; }
+
+/* login, tickets, organizer */
+.two-forms { display: grid; gap: 1.5rem; }
+.two-forms section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+.two-forms h2 { margin-top: 0; }
+.stack { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+.stack h4 { margin: 0.5rem 0 0; }
+.plain { list-style: none; padding: 0; margin: 0.5rem 0; }
+.plain li { padding: 0.15rem 0; }
+.ref { font: 600 0.95rem ui-monospace, Menlo, Consolas, monospace; }
+.booking .actions, .organizer-event .actions { margin-top: 0.5rem; }
+.organizer-event form { border-top: 1px solid var(--border); padding-top: 0.5rem; }
+input[type="email"], input[type="password"], input[type="datetime-local"] {
+  width: 100%; min-height: 44px; padding: 0.5rem 0.75rem; font: inherit; color: var(--text);
+  background: var(--bg); border: 2px solid var(--border); border-radius: var(--radius);
+}
+@media (min-width: 40rem) { .two-forms { grid-template-columns: 1fr 1fr; } }
+

@@ -1,11 +1,17 @@
--- The database tables. Safe to run many times (IF NOT EXISTS), so the server
+--- The database tables. Safe to run many times (IF NOT EXISTS), so the server
 -- can run it every time it starts. Money is a whole number of kobo.
 
--- Until real login (Build 7), a user is just the id sent in the x-user-id header.
+-- A user. email, password_hash and role are empty ONLY for old rows made
+-- before Build 7 (when a user was just an id from a header): they cannot log in.
+-- We never store a password, only a salted hash of it.
 CREATE TABLE IF NOT EXISTS users (
-  id          TEXT PRIMARY KEY,
-  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  id             TEXT PRIMARY KEY,
+  email          TEXT,
+  password_hash  TEXT,
+  role           TEXT CHECK (role IN ('attendee', 'organizer', 'staff')),
+  created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (email);
 
 CREATE TABLE IF NOT EXISTS events (
   id            TEXT PRIMARY KEY,

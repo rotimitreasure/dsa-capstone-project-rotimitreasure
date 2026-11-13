@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My tickets - Event Ticketing</title>
+    <link rel="stylesheet" href="css/styles.css" />
+    <script type="module" src="js/pages/tickets.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to the content</a>
+    <header class="site-header">
+      <a class="brand" href="index.html">Event Ticketing</a>
+      <nav id="site-nav" class="site-nav" aria-label="Main"></nav>
+    </header>
+
+    <main id="main">
+      <h1>My tickets</h1>
+      <noscript><p class="notice">This site needs JavaScript.</p></noscript>
+      <p id="tickets-message" class="notice" role="status" aria-live="polite"></p>
+      <div id="tickets-error" role="alert"></div>
+      <p id="tickets-count" role="status" aria-live="polite">Loading your bookings...</p>
+      <ul id="tickets" class="cards" aria-busy="true"></ul>
+      <p id="empty" hidden><a href="index.html">Find an event</a></p>
+    </main>
+  </body>
+</html>

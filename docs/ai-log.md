@@ -196,3 +196,35 @@ I gave Claude the Build 6 document and my current code, and asked for: a home pa
 ### Verification
 
 All 246 automated tests passed (212 from earlier builds and 34 new). The new tests cover formatting and rules, the fake API against the real server, and the website files (every import exists, no `innerHTML`, no `fetch` in pages, every control has a label). I also ran 91 checks in a real browser at 390 px and 320 px wide: searching, filtering, sorting, booking, the sold-out tier, the quantity limits, a declined card then a good card, cancelling, the hold running out, an attack title shown as plain text, labels, tap sizes and no sideways scrolling. I broke the website on purpose in 13 places (for example using `innerHTML`, a typo in an import, sending the card number) and the tests failed each time.
+
+
+## Build 7 - Accounts, tokens and the real API in the browser
+
+### Prompt 1: Build 7 prompt (docs/build-7.md)
+
+I gave Claude the Build 7 document and my current code, and asked for: password hashing with scrypt, signed tokens, sign-up and login, roles checked on the server, private bookings, and a website that uses the real API with login, "My tickets" and an organizer page.
+
+### What Claude Returned
+
+`src/lib/password.js` and `token.js`, an auth service and routes, `guards.js`, changes to the repositories and the database, the new pages (`login`, `tickets`, `organizer`), `session.js` and `nav.js`, a `fetch`-based `api.js` that replaced the fake one, and tests.
+
+### Problems Found During Review
+
+- The Build 7 document contradicts itself. The prompt says someone else's booking should be NOT_FOUND, but the story S13 says FORBIDDEN. I followed the story (FORBIDDEN, which my Build 4 already did). One line in `bookingService.js` changes it.
+- My existing database has a `users` table with only an id. The schema uses `CREATE TABLE IF NOT EXISTS`, so it would never get the new columns. I added a small upgrade step in `connection.js` and a test that opens an old-format database.
+- Testing in a real browser found two real bugs that reading the code did not. (1) `lagosLocalToIso` turned a missing "seconds" part into `NaN`, so the Create event button did nothing. (2) The "tap the whole card" trick covered the buttons on My tickets and on the organizer cards, so Cancel could not be tapped. The trick is now only on the home page cards. Both have tests.
+- The login code needed three non-obvious safety rules: an unknown email must cost the same time as a wrong password, the token's algorithm must be exactly HS256 (never "none"), and after logging in the page may only go to one of our own pages (no open redirect). Each has tests, and I broke each one on purpose to check the tests fail.
+- A signed token cannot be edited, but the copy kept in the browser can. So the page only uses it to show the right buttons, and the server checks the token and the role on every request. A test edits the stored role to "organizer" and the server still says no.
+- Rules that were unclear, so I decided: sign-up may ask for attendee, organizer or staff (as the prompt says; in a real site staff accounts would be made by an admin); tokens last 2 hours; the login is kept in localStorage (readable by any script on the page, so every page has a Content-Security-Policy and uses `textContent`, never `innerHTML`); an organizer may also book tickets; old header-era users cannot log in.
+- Known limitations, left on purpose: there is no limit on login attempts (someone could keep guessing passwords), the 10 minute seat hold is still only a countdown on the screen, and the card is still charged before the booking is marked paid.
+
+### Changes Made
+
+- Added accounts (email, password hash, role), tokens, guards, and the routes `/api/auth/signup`, `/login`, `/me`, `/api/bookings` (list and read), and `/api/organizer/events`.
+- Retired the `x-user-id` header: it no longer logs anyone in.
+- Replaced the fake data with the real API in `api.js`, and added the login, My tickets and organizer pages.
+- Updated the seed script to create a real demo organizer, and rewrote `docs/api-examples.md` around tokens.
+
+### Verification
+
+All 342 automated tests passed (246 from earlier builds and 96 new). The tests cover the password and token code (including `alg: none`, edited roles and expired tokens), every protected route with no token and with bad tokens, wrong roles, one attendee trying to read another's booking, the database upgrade, the website's api client against the real server, and the website files. I ran 61 checks in a real browser (organizer, two attendees, tampered and expired tokens, open redirects, the Content-Security-Policy, a dropped connection, labels and tap sizes at 320 px). I broke the code on purpose in 20 places and the tests failed each time. I also ran every `curl` command in `docs/api-examples.md` against a live server.
