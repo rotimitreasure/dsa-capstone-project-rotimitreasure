@@ -6,9 +6,12 @@
 // Everything here is synchronous inside each method (no `await` in the middle),
 // so in memory the check-and-take of a seat cannot be interrupted.
 
+const { DomainError } = require("../errors");
+
 class MemoryRepository {
   constructor() {
     this.events = new Map(); // eventId -> Event
+    this.users = new Map(); // userId -> { id, email, passwordHash, role }
   }
 
   async saveEvent(event) {
@@ -47,6 +50,33 @@ class MemoryRepository {
   async changeBookingStatus(event, booking, newStatus) {
     if (newStatus === "CANCELLED") return this.cancelBooking(event, booking);
     return booking.moveTo(newStatus);
+  }
+
+  // ---- users ----
+
+  async createUser({ id, email, passwordHash, role }) {
+    if ([...this.users.values()].some((user) => user.email === email)) throw new DomainError("EMAIL_TAKEN");
+    this.users.set(id, { id, email, passwordHash, role });
+    return { id, email, role };
+  }
+
+  async findUserByEmail(email) {
+    return [...this.users.values()].find((user) => user.email === email) ?? null;
+  }
+
+  async findUserById(id) {
+    return this.users.get(id) ?? null;
+  }
+
+  // A person's own bookings, newest first: [{ event, booking }, ...]
+  async listBookingsByOwner(ownerId) {
+    const found = [];
+    for (const event of this.events.values()) {
+      for (const booking of event.bookings.values()) {
+        if (booking.ownerId === ownerId) found.push({ event, booking });
+      }
+    }
+    return found.reverse();
   }
 
   // A read-only check of the numbers, for tests and the demo.

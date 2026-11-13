@@ -36,3 +36,18 @@ export function describeAvailability(seatsLeft) {
   if (seatsLeft <= 10) return `Only ${seatsLeft} left`;
   return `${seatsLeft} seats left`;
 }
+
+// The words for a booking's status. Never rely on colour alone.
+const STATUS_WORDS = {
+  PENDING: ["Waiting for payment", "badge-few"],
+  PAID: ["Paid", "badge-ok"],
+  CANCELLED: ["Cancelled", "badge-soldout"],
+  REFUNDED: ["Refunded", "badge-soldout"],
+  CHECKED_IN: ["Checked in", "badge-ok"],
+};
+
+export function describeBookingStatus(status) {
+  const [text, badge] = STATUS_WORDS[status] ?? [String(status), "badge-few"];
+  return { text, badge };
+}
+

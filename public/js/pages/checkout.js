@@ -116,11 +116,16 @@ function setPaying(paying) {
 }
 
 function payProblem(error) {
-  if (error instanceof ApiError && error.code === "PAYMENT_DECLINED") {
-    return "Your card was declined. Please check the details or try a different card.";
-  }
-  if (error instanceof ApiError && ["INVALID_TRANSITION", "BOOKING_NOT_FOUND"].includes(error.code)) {
-    return "This booking can no longer be paid.";
+  if (error instanceof ApiError) {
+    if (error.code === "PAYMENT_DECLINED") {
+      return "Your card was declined. Please check the details or try a different card.";
+    }
+    if (error.code === "UNAUTHENTICATED") {
+      return "Your login has ended. Please log in again. Your booking is saved under My tickets.";
+    }
+    if (error.code === "FORBIDDEN") return "This booking belongs to another account.";
+    if (error.code === "NETWORK") return error.message;
+    if (["INVALID_TRANSITION", "BOOKING_NOT_FOUND"].includes(error.code)) return "This booking can no longer be paid.";
   }
   return "Something went wrong with the payment. Please try again.";
 }

@@ -1,26 +1,37 @@
 # API examples
 
-Every call below works with `curl`. Run them **in order**, in one Termux session, because later calls use values (like `$EVENT_ID`) saved by earlier ones.
+Every call below works with `curl`. Run them **in order**, in one Termux session, because later calls use values (like `$EVENT_ID` and `$ORG_TOKEN`) saved by earlier ones.
+
+## How logging in works
+
+1. You **sign up** or **log in**. The server answers with a **token**.
+2. For every other call you send that token in a header: `Authorization: Bearer <token>`.
+3. The token proves who you are and what role you have (attendee, organizer or staff). The server checks it, and the role, on **every** call. A token that is edited, expired or made with another secret is refused with `401`.
+
+Browsing and searching events needs no token.
 
 ## Before you start
 
-Terminal 1 (or session 1): start the server and leave it running.
+Session 1: start the server and leave it running.
 
 ```
 npm start
 ```
 
-Terminal 2 (or session 2): open the project folder, then run the blocks below one at a time.
-
-Until real login arrives in Build 7, you say who you are with the `x-user-id` header. In these examples the organizer is `organizer-1` and the attendee is `attendee-1`.
+Session 2: open the project folder, then run the blocks below one at a time.
 
 **Setup** (run once per session):
 
 ```bash
 BASE=http://localhost:3000
 
-# Small helper: pick one field out of a JSON answer, e.g.  pick event.id
+# Small helper: pick one field out of a JSON answer, e.g.  pick token
 pick() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let v=JSON.parse(s);for(const k of process.argv[1].split("."))v=v[k];console.log(v)})' "$1"; }
+
+# Unique emails, so you can run this page again and again
+STAMP=$(date +%s)
+ORG_EMAIL="organizer$STAMP@example.com"
+ATT_EMAIL="attendee$STAMP@example.com"
 ```
 
 `-w "\nHTTP %{http_code}\n"` below makes curl print the status code after the answer.
@@ -33,165 +44,172 @@ curl -s -w "\nHTTP %{http_code}\n" $BASE/health
 
 Answer: `{"status":"ok"}` and `HTTP 200`.
 
-## 2. Create an event (organizer) - S02
+## 2. Sign up (S01)
+
+An organizer, and an attendee. The password needs at least 8 characters. Without a `role` you get an attendee.
+
+```bash
+RESPONSE=$(curl -s -X POST $BASE/api/auth/signup \
+  -H "Content-Type: application/json" \
+  -d "{\"email\":\"$ORG_EMAIL\",\"password\":\"organizer-password-1\",\"role\":\"organizer\"}")
+echo "$RESPONSE"
+ORG_TOKEN=$(echo "$RESPONSE" | pick token)
+
+RESPONSE=$(curl -s -X POST $BASE/api/auth/signup \
+  -H "Content-Type: application/json" \
+  -d "{\"email\":\"$ATT_EMAIL\",\"password\":\"attendee-password-1\"}")
+echo "$RESPONSE"
+ATT_TOKEN=$(echo "$RESPONSE" | pick token)
+```
+
+Answer: `HTTP 201` with `{ "user": { "id", "email", "role" }, "token": "..." }`. The password and its hash are never sent back.
+
+## 3. Log in, and ask who you are
+
+```bash
+curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d "{\"email\":\"$ATT_EMAIL\",\"password\":\"attendee-password-1\"}"
+
+curl -s -w "\nHTTP %{http_code}\n" $BASE/api/auth/me -H "Authorization: Bearer $ATT_TOKEN"
+```
+
+A wrong password and an unknown email give exactly the same answer (`401 INVALID_CREDENTIALS`), so nobody can use the login to find out which emails have accounts.
+
+## 4. Create an event (organizer) - S02
 
 ```bash
 RESPONSE=$(curl -s -X POST $BASE/api/events \
-  -H "Content-Type: application/json" -H "x-user-id: organizer-1" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ORG_TOKEN" \
   -d '{"title":"Lagos Tech Meetup","city":"Lagos","venue":"Yaba Hub","startsAt":"2026-12-05T17:00:00Z"}')
 echo "$RESPONSE"
 EVENT_ID=$(echo "$RESPONSE" | pick event.id)
 echo "EVENT_ID=$EVENT_ID"
 ```
 
-The event is saved as a `DRAFT` (status `201`). Nobody can find it yet.
+The event is saved as a `DRAFT`. Only organizers can do this (an attendee gets `403`).
 
-## 3. Add a ticket tier (organizer) - S03
+## 5. Add a ticket tier (organizer) - S03
 
-Money is always a whole number of kobo. `500000` kobo is 5,000 naira.
+Money is a whole number of kobo. `500000` kobo is 5,000 naira.
 
 ```bash
 RESPONSE=$(curl -s -X POST $BASE/api/events/$EVENT_ID/tiers \
-  -H "Content-Type: application/json" -H "x-user-id: organizer-1" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ORG_TOKEN" \
   -d '{"name":"General","priceKobo":500000,"capacity":3}')
 echo "$RESPONSE"
 TIER_ID=$(echo "$RESPONSE" | pick tier.id)
 echo "TIER_ID=$TIER_ID"
 ```
 
-## 4. Publish the event (organizer) - S04
+## 6. Publish (organizer) - S04
 
 ```bash
 curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/events/$EVENT_ID/publish \
-  -H "x-user-id: organizer-1"
+  -H "Authorization: Bearer $ORG_TOKEN"
 ```
 
-The status is now `PUBLISHED`. Publishing an event with no tier is refused with `INVALID_STATE`.
+Only the organizer who made the event can change it. Another organizer gets `403`.
 
-## 5. Search published events - S05
+## 7. Search and look (everyone) - S05
 
-Anyone can search. No header needed. Every query part is optional.
+No token needed.
 
 ```bash
 curl -s -w "\nHTTP %{http_code}\n" "$BASE/api/events?q=lagos&sortBy=price"
-```
-
-More examples (same idea):
-
-```bash
-curl -s "$BASE/api/events?city=lagos&maxPriceKobo=600000&sortBy=price"
-curl -s "$BASE/api/events?from=2026-12-01&to=2026-12-05"
-curl -s "$BASE/api/events?onlyAvailable=true&sortBy=availability"
+curl -s -w "\nHTTP %{http_code}\n" $BASE/api/events/$EVENT_ID
 ```
 
 Query parts: `q` (title or venue), `city`, `from`, `to` (dates like `2026-12-05`), `maxPriceKobo`, `onlyAvailable` (`true`/`false`), `sortBy` (`date`, `price` or `availability`).
 
-## 6. Look at one event, with its tiers
-
-```bash
-curl -s -w "\nHTTP %{http_code}\n" $BASE/api/events/$EVENT_ID
-```
-
-## 7. Book 2 tickets (attendee) - S06
+## 8. Book tickets (any logged-in person) - S06
 
 ```bash
 RESPONSE=$(curl -s -X POST $BASE/api/bookings \
-  -H "Content-Type: application/json" -H "x-user-id: attendee-1" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ATT_TOKEN" \
   -d "{\"eventId\":\"$EVENT_ID\",\"tierId\":\"$TIER_ID\",\"quantity\":2}")
 echo "$RESPONSE"
 REF=$(echo "$RESPONSE" | pick booking.reference)
 echo "REF=$REF"
 ```
 
-The booking is `PENDING`. One seat is left now.
+## 9. Pay - S07
 
-## 8. Pay - S07
-
-The mock payment company never sees a card number. You send a **token**:
-
-- `tok_success` - the payment works
-- anything else (for example `tok_declined`) - the card is declined
-
-A declined card first. The booking stays `PENDING`, so you can try again:
+The mock payment company never sees a card number. You send a **token**: `tok_success` works, anything else (for example `tok_declined`) is declined.
 
 ```bash
 curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/bookings/$REF/pay \
-  -H "Content-Type: application/json" -H "x-user-id: attendee-1" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ATT_TOKEN" \
   -d '{"paymentToken":"tok_declined"}'
-```
 
-Answer: `PAYMENT_DECLINED` and `HTTP 402`.
-
-Now a good card:
-
-```bash
 curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/bookings/$REF/pay \
-  -H "Content-Type: application/json" -H "x-user-id: attendee-1" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ATT_TOKEN" \
+  -d '{"paymentToken":"tok_success"}'
+
+curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/bookings/$REF/pay \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ATT_TOKEN" \
   -d '{"paymentToken":"tok_success"}'
 ```
 
-Answer: the booking is `PAID` and shows its `reference`.
+Answers: `402 PAYMENT_DECLINED`, then `200` with status `PAID`, then `409 INVALID_TRANSITION` (a paid booking is never charged twice).
 
-Paying a second time is refused, and the card is **not** charged again:
+## 10. My bookings, and cancelling an unpaid one - S13
 
-```bash
-curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/bookings/$REF/pay \
-  -H "Content-Type: application/json" -H "x-user-id: attendee-1" \
-  -d '{"paymentToken":"tok_success"}'
-```
-
-Answer: `INVALID_TRANSITION` and `HTTP 409`.
-
-## 9. Cancel an unpaid booking
-
-Make a second booking, then cancel it. Its seat is released.
+Only your own bookings are ever shown.
 
 ```bash
 RESPONSE=$(curl -s -X POST $BASE/api/bookings \
-  -H "Content-Type: application/json" -H "x-user-id: attendee-1" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ATT_TOKEN" \
   -d "{\"eventId\":\"$EVENT_ID\",\"tierId\":\"$TIER_ID\",\"quantity\":1}")
 REF2=$(echo "$RESPONSE" | pick booking.reference)
 
-curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/bookings/$REF2/cancel \
-  -H "x-user-id: attendee-1"
+curl -s -w "\nHTTP %{http_code}\n" $BASE/api/bookings -H "Authorization: Bearer $ATT_TOKEN"
+curl -s -w "\nHTTP %{http_code}\n" $BASE/api/bookings/$REF -H "Authorization: Bearer $ATT_TOKEN"
+curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/bookings/$REF2/cancel -H "Authorization: Bearer $ATT_TOKEN"
 ```
 
-A **paid** booking cannot be cancelled yet (`INVALID_STATE`). Refunds come in a later build.
+A **paid** booking cannot be cancelled yet (`409 INVALID_STATE`). Refunds come in a later build.
 
-## 10. Unpublish (organizer)
+## 11. The organizer's dashboard, and unpublishing
 
 ```bash
-curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/events/$EVENT_ID/unpublish \
-  -H "x-user-id: organizer-1"
+curl -s -w "\nHTTP %{http_code}\n" $BASE/api/organizer/events -H "Authorization: Bearer $ORG_TOKEN"
+curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/events/$EVENT_ID/unpublish -H "Authorization: Bearer $ORG_TOKEN"
 ```
 
-The event goes back to `DRAFT` and disappears from search.
+## 12. Things that must be refused
 
-## 11. Errors always have the same shape
-
-```json
-{ "error": { "code": "SOME_CODE", "message": "A safe sentence" } }
-```
-
-Try some:
+Errors always have the same shape: `{ "error": { "code": "...", "message": "..." } }`.
 
 ```bash
-# No x-user-id header -> 401 UNAUTHENTICATED
-curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/events -H "Content-Type: application/json" -d '{}'
+# No token -> 401 UNAUTHENTICATED
+curl -s -w "\nHTTP %{http_code}\n" $BASE/api/bookings
 
-# Not valid JSON -> 400 BAD_JSON
-curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/events -H "x-user-id: organizer-1" -d '{ nope'
+# A token with one letter changed -> 401 UNAUTHENTICATED
+curl -s -w "\nHTTP %{http_code}\n" $BASE/api/bookings -H "Authorization: Bearer ${ATT_TOKEN}x"
 
-# Missing title -> 400 VALIDATION
-curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/events -H "Content-Type: application/json" -H "x-user-id: organizer-1" -d '{"city":"Lagos","startsAt":"2026-12-05T17:00:00Z"}'
+# An attendee creating an event -> 403 FORBIDDEN
+curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/events \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $ATT_TOKEN" \
+  -d '{"title":"Sneaky","city":"Lagos","startsAt":"2026-12-05T17:00:00Z"}'
 
-# Someone else's event -> 403 FORBIDDEN
-curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/events/$EVENT_ID/publish -H "x-user-id: intruder"
+# Someone else's booking (the organizer reading the attendee's) -> 403 FORBIDDEN
+curl -s -w "\nHTTP %{http_code}\n" $BASE/api/bookings/$REF -H "Authorization: Bearer $ORG_TOKEN"
 
-# Unknown path -> 404 NOT_FOUND
+# A wrong password -> 401 INVALID_CREDENTIALS
+curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/auth/login \
+  -H "Content-Type: application/json" -d "{\"email\":\"$ATT_EMAIL\",\"password\":\"not-the-password\"}"
+
+# An email that is already registered -> 409 EMAIL_TAKEN
+curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/auth/signup \
+  -H "Content-Type: application/json" -d "{\"email\":\"$ATT_EMAIL\",\"password\":\"attendee-password-1\"}"
+
+# A password that is too short -> 400 VALIDATION
+curl -s -w "\nHTTP %{http_code}\n" -X POST $BASE/api/auth/signup \
+  -H "Content-Type: application/json" -d '{"email":"short@example.com","password":"1234567"}'
+
+# Unknown path -> 404 NOT_FOUND, wrong method -> 405 METHOD_NOT_ALLOWED
 curl -s -w "\nHTTP %{http_code}\n" $BASE/api/nothing
-
-# Wrong method -> 405 METHOD_NOT_ALLOWED
 curl -s -w "\nHTTP %{http_code}\n" -X DELETE $BASE/api/events
 ```
 
@@ -200,13 +218,14 @@ curl -s -w "\nHTTP %{http_code}\n" -X DELETE $BASE/api/events
 | Code | Name | When |
 |---|---|---|
 | 200 | OK | A read or an action worked |
-| 201 | Created | A new event, tier or booking was made |
+| 201 | Created | A new account, event, tier or booking was made |
 | 400 | `VALIDATION`, `BAD_JSON` | The request is not valid |
-| 401 | `UNAUTHENTICATED` | No `x-user-id` header |
+| 401 | `UNAUTHENTICATED` | No token, or the token is edited, expired or not ours |
+| 401 | `INVALID_CREDENTIALS` | Wrong email or password |
 | 402 | `PAYMENT_DECLINED` | The card was declined |
-| 403 | `FORBIDDEN` | It belongs to someone else |
+| 403 | `FORBIDDEN` | You are logged in, but your role or ownership does not allow it |
 | 404 | `NOT_FOUND`, `BOOKING_NOT_FOUND`, `TICKET_TIER_NOT_FOUND` | It does not exist (or is a draft you may not see) |
 | 405 | `METHOD_NOT_ALLOWED` | The path exists, the method does not |
-| 409 | `SOLD_OUT`, `INVALID_STATE`, `INVALID_TRANSITION`, `ALREADY_CANCELLED` | The request is fine, but not allowed right now |
+| 409 | `EMAIL_TAKEN`, `SOLD_OUT`, `INVALID_STATE`, `INVALID_TRANSITION`, `ALREADY_CANCELLED` | The request is fine, but not allowed right now |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 1 MB |
 | 500 | `INTERNAL_ERROR` | A bug on the server; details are only in the server log |

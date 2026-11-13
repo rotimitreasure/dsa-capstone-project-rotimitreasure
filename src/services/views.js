@@ -36,4 +36,17 @@ function bookingView(event, booking) {
   };
 }
 
-module.exports = { tierView, eventView, bookingView };
+// A booking together with what the person needs to recognise it ("My tickets").
+function myBookingView(event, booking) {
+  const tier = event.ticketTiers.get(booking.tierId);
+  return {
+    ...bookingView(event, booking),
+    eventTitle: event.name,
+    city: event.city,
+    venue: event.venue,
+    startsAt: event.startsAt,
+    tierName: tier ? tier.name : null,
+  };
+}
+
+module.exports = { tierView, eventView, bookingView, myBookingView };

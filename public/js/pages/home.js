@@ -3,6 +3,7 @@ import { listEvents } from "../api.js";
 import { el, clear } from "../ui.js";
 import { formatPrice, formatDate, describeAvailability } from "../format.js";
 import { parseMaxPriceNaira } from "../rules.js";
+import { renderNav } from "../nav.js";
 
 const $ = (id) => document.getElementById(id);
 let latestRequest = 0; // so a slow, old answer never replaces a newer one
@@ -56,7 +57,7 @@ function availabilityBadge(seatsLeft) {
 
 function eventCard(event) {
   return el("li", {}, [
-    el("article", { class: "card" }, [
+    el("article", { class: "card card-link" }, [
       el("h3", {}, [el("a", { href: `event.html?id=${encodeURIComponent(event.id)}`, text: event.title })]),
       el("p", { class: "meta", text: `${formatDate(event.startsAt)}` }),
       el("p", { class: "meta", text: `${event.venue}, ${event.city}` }),
@@ -106,6 +107,7 @@ function searchSoon() {
 // ---- start ---------------------------------------------------------------------------
 
 async function init() {
+  renderNav();
   try {
     const { events } = await listEvents({}); // all events, just to learn the cities
     const cities = [...new Set(events.map((event) => event.city))].sort();

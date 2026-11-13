@@ -4,7 +4,7 @@
 const { randomBytes } = require("node:crypto");
 const { DomainError } = require("../errors");
 const { assertTransition } = require("../bookingStateMachine");
-const { bookingView } = require("./views");
+const { bookingView, myBookingView } = require("./views");
 const { requireObject } = require("./eventService");
 
 function randomReference() {
@@ -20,7 +20,10 @@ function createBookingService({ repository, paymentGateway, generateReference = 
     throw new Error("could not create a unique booking reference"); // astronomically unlikely
   }
 
-  // A booking can only be used by the person who made it.
+  // A booking can only be read, paid or cancelled by the person who made it.
+  // Someone else's booking is FORBIDDEN (the user story says so). To hide that
+  // the reference exists at all, change it to BOOKING_NOT_FOUND here: this is
+  // the only place that decides.
   async function loadOwnedBooking(userId, reference) {
     const found = await repository.findBookingByReference(reference);
     if (!found) throw new DomainError("BOOKING_NOT_FOUND");
@@ -29,6 +32,18 @@ function createBookingService({ repository, paymentGateway, generateReference = 
   }
 
   return {
+    // S13: one booking, only for its owner.
+    async getBooking(userId, reference) {
+      const { event, booking } = await loadOwnedBooking(userId, reference);
+      return myBookingView(event, booking);
+    },
+
+    // S13: only MY bookings, newest first.
+    async listMyBookings(userId) {
+      const found = await repository.listBookingsByOwner(userId);
+      return found.map(({ event, booking }) => myBookingView(event, booking));
+    },
+
     // S06
     async createBooking(userId, input) {
       const { eventId, tierId, quantity } = requireObject(input);
@@ -87,4 +102,3 @@ function createBookingService({ repository, paymentGateway, generateReference = 
 }
 
 module.exports = { createBookingService };
-

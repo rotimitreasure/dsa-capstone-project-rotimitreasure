@@ -4,6 +4,8 @@ import { el, clear } from "../ui.js";
 import { formatPrice, formatDate, describeAvailability } from "../format.js";
 import { checkQuantity, maxQuantity } from "../rules.js";
 import { openCheckout } from "./checkout.js";
+import { renderNav } from "../nav.js";
+import { isLoggedIn, goToLogin } from "../session.js";
 
 const $ = (id) => document.getElementById(id);
 let currentEvent = null;
@@ -55,6 +57,11 @@ function render(event) {
     el("p", { class: "meta", text: formatDate(event.startsAt) }),
     el("p", { class: "meta", text: `${event.venue}, ${event.city}` }),
     el("h2", { text: "Tickets" }),
+    isLoggedIn() ? null : el("p", { class: "notice" }, [
+      "Please ",
+      el("a", { href: `login.html?next=${encodeURIComponent(`event.html${location.search}`)}`, text: "log in or sign up" }),
+      " to book tickets.",
+    ]),
     el("fieldset", { id: "tiers", class: "tier-fieldset", disabled: holding }, [
       el("legend", { class: "visually-hidden", text: "Choose your tickets" }),
       el("ul", { class: "tiers" }, event.tiers.map((tier, index) => tierItem(tier, index))),
@@ -114,6 +121,7 @@ function tierItem(tier, index) {
     if (holding) return;
     const check = showError();
     if (!check.ok) return input.focus();
+    if (!isLoggedIn()) return goToLogin(); // booking needs an account; we come back here afterwards
 
     button.disabled = true;
     button.textContent = "Booking...";
@@ -128,6 +136,7 @@ function tierItem(tier, index) {
         onClose: ({ reason }) => { holding = false; load(NOTICES[reason]).then(() => $("event").scrollIntoView()); },
       });
     } catch (problem) {
+      if (problem instanceof ApiError && problem.code === "UNAUTHENTICATED") return goToLogin(); // the login ran out
       if (problem instanceof ApiError && problem.code === "SOLD_OUT") {
         await load("Sorry, someone else just took those tickets. The numbers below are up to date.");
         return;
@@ -135,7 +144,9 @@ function tierItem(tier, index) {
       console.error(problem);
       error.textContent = problem instanceof ApiError && problem.code === "VALIDATION"
         ? "That quantity was not accepted. Please check it and try again."
-        : "We could not book these tickets. Please try again.";
+        : problem instanceof ApiError && problem.code === "NETWORK"
+          ? problem.message
+          : "We could not book these tickets. Please try again.";
     } finally {
       button.disabled = false;
       button.textContent = "Book tickets";
@@ -151,4 +162,5 @@ function tierItem(tier, index) {
   return el("li", { class: "tier" }, [head, availability, form]);
 }
 
+renderNav();
 load();
