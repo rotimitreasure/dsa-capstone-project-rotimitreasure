@@ -34,9 +34,22 @@ const ERRORS = {
   DUPLICATE_BOOKING_REFERENCE: [409, "That booking reference is already used"],
   DUPLICATE_TICKET_TIER: [409, "That ticket tier already exists"],
   PAYLOAD_TOO_LARGE: [413, "The request body is too large"],
-  UNAUTHENTICATED: [401, "Send your user id in the x-user-id header"],
+  UNAUTHENTICATED: [401, "Please log in"],
+  INVALID_CREDENTIALS: [401, "Wrong email or password"],
+  EMAIL_TAKEN: [409, "That email is already registered"],
   FORBIDDEN: [403, "You are not allowed to do that"],
   PAYMENT_DECLINED: [402, "The payment was declined"],
+};
+
+// Extra safety for every page. The login token lives in the browser, so we
+// tell the browser to run ONLY our own scripts (no inline scripts, nothing
+// from other sites), and never to show our pages inside another site.
+const PAGE_HEADERS = {
+  "Content-Security-Policy":
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+    "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
 };
 
 const CONTENT_TYPES = {
@@ -160,7 +173,9 @@ async function serveStatic(publicDir, pathname, method, res) {
   if (method !== "GET" && method !== "HEAD") throw new DomainError("METHOD_NOT_ALLOWED");
   const file = await resolvePublicFile(publicDir, pathname);
   const data = await fs.readFile(file);
+  const isHtml = path.extname(file).toLowerCase() === ".html";
   res.writeHead(200, {
+    ...(isHtml ? PAGE_HEADERS : {}),
     "Content-Type": CONTENT_TYPES[path.extname(file).toLowerCase()] || "application/octet-stream",
     "Content-Length": data.length,
     "X-Content-Type-Options": "nosniff",

@@ -173,5 +173,6 @@ test("end to end: create, add tier, publish, search, book, decline, pay", async 
 test("an unknown API path and the wrong method keep the same error shape", async () => {
   assertError(await api("GET", "/api/nothing"), 404, "NOT_FOUND");
   assertError(await api("DELETE", "/api/events"), 405, "METHOD_NOT_ALLOWED");
-  assertError(await api("GET", "/api/bookings"), 405, "METHOD_NOT_ALLOWED");
+  assertError(await api("DELETE", "/api/bookings"), 405, "METHOD_NOT_ALLOWED");
 });
+  

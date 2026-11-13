@@ -54,6 +54,12 @@ function createEventService({ repository }) {
       return eventView(event);
     },
 
+    // The organizer's own events, drafts included, newest first.
+    async listOwnEvents(userId) {
+      const events = await repository.listEvents();
+      return events.filter((event) => event.organizerId === userId).map(eventView).reverse();
+    },
+
     // One event with its tiers. Drafts are only visible to their organizer;
     // for everyone else a draft simply does not exist.
     async getEvent(eventId, userId = null) {

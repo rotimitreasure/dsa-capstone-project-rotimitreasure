@@ -24,11 +24,11 @@ flowchart TD
 
 | Layer | Files now | Note |
 |---|---|---|
-| Routes | `src/http/routes.js`, `src/http/app.js`, `src/http/router.js`, `src/server.js` | The API. `routes.js` calls one service per request. |
-| Services | `src/services/eventService.js`, `src/services/bookingService.js` | One use case per method. They receive the repository and the payment gateway as arguments. |
+| Routes | `src/http/routes.js`, `src/http/authRoutes.js`, `src/http/guards.js`, `src/http/app.js`, `src/http/router.js`, `src/server.js` | The API. `guards.js` works out WHO is asking (the token) and checks the ROLE; each route then calls one service. |
+| Services | `src/services/eventService.js`, `bookingService.js`, `authService.js` | One use case per method. They receive the repository and the payment gateway as arguments. |
 | Rules | `src/event.js`, `src/booking.js`, `src/bookingStateMachine.js`, `src/eventRules.js`, `src/eventSearch.js`, `src/sorting.js`, `src/dates.js`, `src/errors.js` | Plain JavaScript, no HTTP, no storage. |
 | Data | `src/repositories/sqlite.js`, `src/db/schema.sql`, `src/db/connection.js` | SQLite, in the file `data/ticketing.db`. `src/repositories/memory.js` offers the same methods and is the reference the tests compare against. |
-| Outside world | `src/lib/mockPaymentGateway.js` | A pretend payment company. It only ever sees a token, never a card number. |
+| Outside world | `src/lib/mockPaymentGateway.js`, `src/lib/password.js`, `src/lib/token.js` | A pretend payment company (it only sees a token, never a card number), and the two security tools: password hashing (scrypt) and signed login tokens (HS256). |
 
 `src/catalog.js` is the simple list from Build 2. The services do not use it, but both share the same rules in `eventRules.js`.
 
@@ -74,7 +74,7 @@ erDiagram
 
 Notes:
 - Money is always a whole number of kobo, never a decimal.
-- `USER` rows are created the first time an `x-user-id` is seen. Real accounts arrive in Build 7.
+- A `USER` has an email, a password HASH (never the password) and a role: attendee, organizer or staff. Old rows from before Build 7 have no email and cannot log in.
 - `EVENT.status` is `DRAFT` or `PUBLISHED`. `BOOKING.status` follows the life cycle below.
 - Seats left = `capacity - sold`, worked out when needed, never stored twice.
 
@@ -128,18 +128,42 @@ The website lives in `public/` and is plain HTML, CSS and JavaScript (ES modules
 
 | File | Job |
 |---|---|
-| `public/index.html`, `public/event.html` | The two pages: browse events, and one event with checkout |
+| `public/*.html` | `index` (browse), `event` (one event + checkout), `login`, `tickets` (My tickets), `organizer` |
 | `public/js/pages/*.js` | One script per page. They draw the page and react to clicks |
-| `public/js/api.js` | **The only file that gets data.** Pages call `listEvents`, `getEvent`, `createBooking`, `pay`, `cancelBooking` |
-| `public/js/mockData.js` | Fake events, used by `api.js` until Build 7 |
+| `public/js/api.js` | **The only file that talks to the server.** It calls the real API with `fetch` and sends the login token |
+| `public/js/session.js`, `nav.js` | Who is logged in (kept in the browser, only for showing the right buttons), and the menu |
 | `public/js/format.js`, `rules.js` | Pure functions: money, dates, the countdown, quantity and card checks |
 | `public/js/ui.js` | `el()` builds page elements. Data is shown as text, never as HTML |
 
 Rules the website follows:
-- Pages never call `fetch`. Build 7 changes `api.js` only.
+- Pages never call `fetch` and never touch storage: only `api.js` and `session.js` do.
 - Data is put on the page as text (`textContent`), never with `innerHTML`, so a title like `<img onerror=...>` shows as letters and does nothing.
 - Money is formatted in one function, `formatPrice`: 250000 kobo shows as ₦2,500.
 - The card number never leaves `checkout.js`. Only a payment token goes to `api.pay`.
 - The screen checks (quantity, card fields) only help people sooner. The server checks everything again.
 - The 10 minute seat hold is a countdown on the screen. The server does not expire held seats yet.
+- Hiding a button only helps the person. The server checks the token and the role on every request.
+
+## 6. Logging in and who may do what
+
+```mermaid
+flowchart TD
+    Login["POST /api/auth/login"] --> Token["Signed token<br/>who, role, expiry"]
+    Token --> Request["Every other request<br/>Authorization: Bearer token"]
+    Request --> Guard["guards.js checks<br/>the signature and the expiry"]
+    Guard --> Role["requireRole checks the role"]
+    Role --> Service["Service checks ownership"]
+```
+
+- **Authentication (who are you?)** The server signs a token with a secret that only it knows (`TOKEN_SECRET`). If one letter is changed, the signature fails. A token expires after 2 hours.
+- **Authorization (what may you do?)** The role is inside the signed token, so it cannot be edited. Organizers create and publish events; everyone logged in can book. A service then checks ownership: an organizer can only change their own events, and an attendee can only read, pay or cancel their own bookings.
+- **Passwords** are never stored. We keep a salted scrypt hash. A wrong password and an unknown email give the same error, and cost the same time.
+- **Browser safety:** the token lives in the browser, so every page is sent with a Content-Security-Policy (only our own scripts run), and data is only ever shown as text.
+
+| Who | May do |
+|---|---|
+| Anyone | Browse and search events, read a published event |
+| Attendee | Book, pay, cancel an unpaid booking, list their own bookings |
+| Organizer | All of the above, plus create events, add tiers, publish, see their own dashboard |
+| Staff | Account type exists (used for check-in in a later build) |
 

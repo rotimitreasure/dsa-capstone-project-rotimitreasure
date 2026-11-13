@@ -26,6 +26,11 @@ function rowToBooking(row) {
   return booking;
 }
 
+// A user as the service needs it. The hash is only ever read for logging in.
+function rowToUser(row) {
+  return row && row.email ? { id: row.id, email: row.email, passwordHash: row.password_hash, role: row.role } : null;
+}
+
 class SqliteRepository {
   constructor(db) {
     this.db = db;
@@ -148,6 +153,43 @@ class SqliteRepository {
     ).run(newStatus, booking.reference, booking.status);
     if (moved.changes === 0) this.#statusChanged(booking.reference, newStatus);
     return this.#loadBooking(booking.reference);
+  }
+
+  // ---- users ------------------------------------------------------------------------
+
+  // emails are saved lower-case by the service; the UNIQUE index decides who
+  // got an email first, even when two sign-ups arrive at the same moment.
+  async createUser({ id, email, passwordHash, role }) {
+    try {
+      this.db.prepare("INSERT INTO users (id, email, password_hash, role) VALUES (?, ?, ?, ?)")
+        .run(id, email, passwordHash, role);
+    } catch (error) {
+      if (/UNIQUE constraint failed: users\.email/.test(error.message)) throw new DomainError("EMAIL_TAKEN");
+      throw error;
+    }
+    return { id, email, role };
+  }
+
+  async findUserByEmail(email) {
+    if (typeof email !== "string") return null;
+    return rowToUser(this.db.prepare("SELECT * FROM users WHERE email = ?").get(email));
+  }
+
+  async findUserById(id) {
+    if (typeof id !== "string") return null;
+    return rowToUser(this.db.prepare("SELECT * FROM users WHERE id = ?").get(id));
+  }
+
+  // A person's own bookings, newest first: [{ event, booking }, ...]
+  async listBookingsByOwner(ownerId) {
+    if (typeof ownerId !== "string") return [];
+    const rows = this.db.prepare("SELECT reference, event_id FROM bookings WHERE owner_id = ? ORDER BY id DESC").all(ownerId);
+    const events = new Map();
+    return rows.map((row) => {
+      if (!events.has(row.event_id)) events.set(row.event_id, this.db.prepare("SELECT * FROM events WHERE id = ?").get(row.event_id));
+      const event = this.#loadEvent(events.get(row.event_id));
+      return { event, booking: event.bookings.get(row.reference) };
+    });
   }
 
   // A read-only check of the numbers, for tests and the demo.

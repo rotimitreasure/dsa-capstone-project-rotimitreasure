@@ -10,14 +10,10 @@ test.after(kit.stop);
 
 // ---- who is calling -------------------------------------------------------------
 
-test("writes without an x-user-id header are 401 UNAUTHENTICATED", async () => {
+test("writes without a token are 401 UNAUTHENTICATED", async () => {
   assertError(await api("POST", "/api/events", { body: eventFields() }), 401, "UNAUTHENTICATED");
   assertError(await api("POST", "/api/events", { user: "  ", body: eventFields() }), 401, "UNAUTHENTICATED");
   assertError(await api("POST", "/api/bookings", { body: {} }), 401, "UNAUTHENTICATED");
-});
-
-test("a strange user id is 400 VALIDATION", async () => {
-  assertError(await api("POST", "/api/events", { user: "a b<script>", body: eventFields() }), 400, "VALIDATION");
 });
 
 // ---- S02: create an event ---------------------------------------------------------
@@ -28,7 +24,7 @@ test("S02: a valid event is created as a DRAFT with an id (201)", async () => {
   assert.equal(res.json.event.status, "DRAFT");
   assert.ok(res.json.event.id);
   assert.equal(res.json.event.title, "Lagos Tech Meetup");
-  assert.equal(res.json.event.organizerId, "org-1");
+  assert.equal(res.json.event.organizerId, await kit.idFor("org-1")); // the real account id
   assert.deepEqual(res.json.event.tiers, []);
 });
 
