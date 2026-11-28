@@ -134,11 +134,17 @@ test("cancel: an unpaid booking is cancelled and its seats are released", async 
   assert.equal(await tierAvailable(eventId, tierId), 5);
 });
 
-test("cancel: a PAID booking cannot be cancelled yet (409 INVALID_STATE) and its seats stay taken", async () => {
+test("cancel: a PAID booking is refunded (Build 8), its seats are released once, and a second cancel is 409", async () => {
   const { eventId, tierId, reference } = await pendingBooking(2);
   await pay(reference, "tok_success");
-  assertError(await api("POST", `/api/bookings/${reference}/cancel`, { user: "att-1" }), 409, "INVALID_STATE");
-  assert.equal(await tierAvailable(eventId, tierId), 3);
+  assert.equal(await tierAvailable(eventId, tierId), 3); // 5 seats, 2 booked
+  const cancelled = await api("POST", `/api/bookings/${reference}/cancel`, { user: "att-1" });
+  assert.equal(cancelled.status, 200, cancelled.text);
+  assert.equal(cancelled.json.booking.status, "REFUNDED"); // the event is 30 days away: 100% back
+  assert.equal(cancelled.json.booking.refundKobo, cancelled.json.booking.totalKobo);
+  assert.equal(await tierAvailable(eventId, tierId), 5);
+  assertError(await api("POST", `/api/bookings/${reference}/cancel`, { user: "att-1" }), 409, "ALREADY_CANCELLED");
+  assert.equal(await tierAvailable(eventId, tierId), 5); // not released a second time
 });
 
 test("cancel: cancelling twice is 409, another user is 403, an unknown reference is 404", async () => {

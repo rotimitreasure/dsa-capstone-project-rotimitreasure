@@ -1,0 +1,23 @@
+# Render "Blueprint": tells Render how to run this project.
+# On Render: New > Blueprint > pick your GitHub repo. See docs/deploy-render.md.
+services:
+  - type: web
+    name: gatepass
+    runtime: node
+    plan: free
+    buildCommand: node --version     # nothing to install: the project has no outside packages
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.13.0
+      - key: NODE_ENV
+        value: production
+      - key: AUTO_SEED       # a wiped database refills itself with the demo data
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: TOKEN_SECRET
+        generateValue: true
+      - key: TICKET_SECRET
+        generateValue: true

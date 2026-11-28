@@ -9,6 +9,10 @@ class Booking {
     this.totalKobo = totalKobo;
     this.ownerId = ownerId; // the user who made the booking: only they may pay or cancel it
     this.status = "PENDING";
+    this.expiresAt = null; // an ISO time: an unpaid booking only holds its seats until then
+    this.refundKobo = 0; // money handed back when it was cancelled
+    this.checkedInAt = null; // when staff scanned it at the door
+    this.cancelReason = null; // "USER" or "EXPIRED"
   }
 
   // Every status change goes through the state machine, so an illegal move

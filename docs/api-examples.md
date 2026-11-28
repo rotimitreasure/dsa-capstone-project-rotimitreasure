@@ -229,3 +229,23 @@ curl -s -w "\nHTTP %{http_code}\n" -X DELETE $BASE/api/events
 | 409 | `EMAIL_TAKEN`, `SOLD_OUT`, `INVALID_STATE`, `INVALID_TRANSITION`, `ALREADY_CANCELLED` | The request is fine, but not allowed right now |
 | 413 | `PAYLOAD_TOO_LARGE` | Body over 1 MB |
 | 500 | `INTERNAL_ERROR` | A bug on the server; details are only in the server log |
+
+---
+
+# Builds 8 and 9: new endpoints
+
+All need `Authorization: Bearer <token>` unless noted. Errors look like `{ "error": { "code": "...", "message": "..." } }`.
+
+| Method and path | Who | What |
+|---|---|---|
+| `GET /api/bookings/:reference/refund-preview` | owner | What cancelling would give back: `{ refund: { totalKobo, percent, refundKobo, nothingPaid } }`. `EVENT_STARTED` if the event began. |
+| `POST /api/bookings/:reference/cancel` | owner | Unpaid: cancelled, no money. Paid: refunded by the policy (7+ days 100%, 2+ days 50%, otherwise 0%) and the seats are released once. `ALREADY_CANCELLED` the second time. |
+| `POST /api/bookings/:reference/pay` | owner | `BOOKING_EXPIRED` once the 10 minute hold is over. A paid booking now carries `ticketCode` (the signed QR text). |
+| `GET /api/waitlist` | any user | My waitlist entries with my place in line, and the seconds left on an offer. |
+| `POST /api/waitlist` `{ "tierId": "..." }` | any user | Join the end of the line. `NOT_SOLD_OUT` if seats remain, `ALREADY_ON_WAITLIST` if already in line. |
+| `POST /api/waitlist/:id/accept` | the person offered | Turns the offer into an unpaid booking (with a fresh hold). `OFFER_EXPIRED` if too late. |
+| `POST /api/waitlist/:id/leave` | the person | Leave the line (a held seat goes to the next person). |
+| `GET /api/organizer/events/:id/bookings` | the event's organizer | Bookings with buyer email, and totals. `FORBIDDEN` for anyone else. |
+| `GET` / `POST /api/events/:id/staff` | the event's organizer | List / add door staff (`{ "email": "..." }`, must be a staff account). |
+| `GET /api/staff/events` | staff | The events I am assigned to. |
+| `POST /api/checkin` `{ "eventId": "...", "code": "v1...." }` | staff assigned to that event | Admit one ticket. `INVALID_TICKET`, `WRONG_EVENT`, `TICKET_CANCELLED`, `FORBIDDEN`, or `DUPLICATE_SCAN` (with `details.checkedInAt`). `429 RATE_LIMITED` if too many tries. |

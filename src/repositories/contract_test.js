@@ -113,8 +113,13 @@ for (const [name, make] of REPOSITORIES) {
   });
 }
 
-test("both repositories offer exactly the same methods", () => {
+// Builds 8 and 9 (refunds, waitlist offers, expiry, check-in) need atomic SQL, so they
+// live only in the SQLite repository: the one the real server uses. The memory
+// repository stays the small reference for the Build 4 rules, so SQLite must offer
+// EVERY method memory has (plus its own extras).
+test("the SQLite repository offers every method the memory repository has", () => {
   const names = (repository) =>
     Object.getOwnPropertyNames(Object.getPrototypeOf(repository)).filter((n) => n !== "constructor").sort();
-  assert.deepEqual(names(createMemoryRepository()), names(createSqliteRepository(openDatabase(":memory:"))));
+  const sqlite = names(createSqliteRepository(openDatabase(":memory:")));
+  for (const name of names(createMemoryRepository())) assert.ok(sqlite.includes(name), `SQLite is missing ${name}`);
 });

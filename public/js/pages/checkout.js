@@ -3,6 +3,7 @@ import { pay, cancelBooking, tokenizeCard, ApiError } from "../api.js";
 import { el, clear } from "../ui.js";
 import { formatPrice, formatDate, formatCountdown } from "../format.js";
 import { HOLD_SECONDS, validateCard } from "../rules.js";
+import { qrSvg } from "../qr.js";
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = ["name", "number", "expiry", "cvc"]; // also the order we focus a wrong field
@@ -25,7 +26,8 @@ function summaryRows(s) {
 
 export function openCheckout({ event, tier, booking, onPaid, onClose }) {
   stopTimer();
-  session = { event, tier, booking, onPaid, onClose, expiresAt: Date.now() + HOLD_SECONDS * 1000, timerId: null, paying: false, warned: false, shown: null };
+  // the SERVER says how long is left (secondsLeft), so a wrong phone clock cannot extend the hold
+  session = { event, tier, booking, onPaid, onClose, expiresAt: Date.now() + (Number.isFinite(booking.secondsLeft) ? booking.secondsLeft : HOLD_SECONDS) * 1000, timerId: null, paying: false, warned: false, shown: null };
 
   $("pay-form").reset();
   clearErrors();
@@ -125,6 +127,7 @@ function payProblem(error) {
     }
     if (error.code === "FORBIDDEN") return "This booking belongs to another account.";
     if (error.code === "NETWORK") return error.message;
+    if (error.code === "BOOKING_EXPIRED") return "Time is up: this booking expired before the payment went through. No money was taken.";
     if (["INVALID_TRANSITION", "BOOKING_NOT_FOUND"].includes(error.code)) return "This booking can no longer be paid.";
   }
   return "Something went wrong with the payment. Please try again.";
@@ -153,6 +156,14 @@ async function submitPayment(submitEvent) {
     return;
   } catch (error) {
     if (!(error instanceof ApiError)) console.error(error);
+    if (error instanceof ApiError && error.code === "BOOKING_EXPIRED") {
+      stopTimer();
+      $("pay-form").hidden = true;
+      $("expired").hidden = false;
+      $("restart-button").focus();
+      session.paying = false;
+      return; // the server already released the seats
+    }
     $("pay-error").textContent = payProblem(error);
     $("card-number").focus(); // the person can fix the card and try again
   }
@@ -170,6 +181,8 @@ function showConfirmation(s, booking) {
   $("checkout-flow").hidden = true;
   $("confirmation").hidden = false;
   $("reference").textContent = booking.reference;
+  // The signed QR code for the door (only a paid booking has one).
+  clear($("confirmation-qr"), booking.ticketCode ? [qrSvg(booking.ticketCode, { label: `QR ticket for booking ${booking.reference}` })] : []);
   clear($("confirmation-details"), details([...summaryRows({ ...s, booking }).slice(0, 3), ["Total paid", formatPrice(booking.totalKobo)]]));
   $("confirmation-heading").focus();
   $("checkout").scrollIntoView();

@@ -13,11 +13,12 @@
 import { getToken, clearSession } from "./session.js";
 
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, details = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.details = details; // a few errors carry one fact, like when a ticket was first scanned
   }
 }
 
@@ -68,7 +69,7 @@ export function createApi({
     if (!response.ok) {
       const code = json?.error?.code ?? "UNKNOWN";
       if (response.status === 401 && code === "UNAUTHENTICATED") onUnauthenticated();
-      throw new ApiError(response.status, code, json?.error?.message ?? "Something went wrong");
+      throw new ApiError(response.status, code, json?.error?.message ?? "Something went wrong", json?.error?.details ?? null);
     }
     return json;
   }
@@ -93,6 +94,19 @@ export function createApi({
     getBooking: (reference) => request("GET", `/api/bookings/${part(reference)}`),
     pay: (reference, paymentToken) => request("POST", `/api/bookings/${part(reference)}/pay`, { body: { paymentToken } }),
     cancelBooking: (reference) => request("POST", `/api/bookings/${part(reference)}/cancel`),
+    refundPreview: (reference) => request("GET", `/api/bookings/${part(reference)}/refund-preview`),
+    // the waitlist
+    listMyWaitlist: () => request("GET", "/api/waitlist"),
+    joinWaitlist: (tierId) => request("POST", "/api/waitlist", { body: { tierId } }),
+    acceptOffer: (entryId) => request("POST", `/api/waitlist/${part(entryId)}/accept`),
+    leaveWaitlist: (entryId) => request("POST", `/api/waitlist/${part(entryId)}/leave`),
+    // organizers: bookings of their own events, and door staff
+    listEventBookings: (eventId) => request("GET", `/api/organizer/events/${part(eventId)}/bookings`),
+    listEventStaff: (eventId) => request("GET", `/api/events/${part(eventId)}/staff`),
+    assignStaff: (eventId, email) => request("POST", `/api/events/${part(eventId)}/staff`, { body: { email } }),
+    // staff: the door
+    listStaffEvents: () => request("GET", "/api/staff/events"),
+    checkIn: (eventId, code) => request("POST", "/api/checkin", { body: { eventId, code } }),
   };
 }
 
@@ -100,5 +114,7 @@ export function createApi({
 const api = createApi();
 export const {
   signup, login, me, listEvents, getEvent, listMyEvents, createEvent, addTier, publishEvent, unpublishEvent,
-  createBooking, listMyBookings, getBooking, pay, cancelBooking,
+  createBooking, listMyBookings, getBooking, pay, cancelBooking, refundPreview,
+  listMyWaitlist, joinWaitlist, acceptOffer, leaveWaitlist,
+  listEventBookings, listEventStaff, assignStaff, listStaffEvents, checkIn,
 } = api;

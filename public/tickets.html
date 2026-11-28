@@ -3,25 +3,68 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My tickets - Event Ticketing</title>
+    <meta name="theme-color" content="#15112b" />
+    <meta name="description" content="Your bookings, QR tickets and waitlist." />
+    <title>My tickets - Gatepass</title>
+    <link rel="icon" href="img/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="css/styles.css" />
     <script type="module" src="js/pages/tickets.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to the content</a>
     <header class="site-header">
-      <a class="brand" href="index.html">Event Ticketing</a>
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Gatepass</a>
       <nav id="site-nav" class="site-nav" aria-label="Main"></nav>
     </header>
 
     <main id="main">
-      <h1>My tickets</h1>
+      <div class="page-head">
+        <h1>My tickets</h1>
+        <p>Show the QR code at the door. Cancelling a paid ticket gives money back by the refund policy: you see the amount before you confirm.</p>
+      </div>
       <noscript><p class="notice">This site needs JavaScript.</p></noscript>
-      <p id="tickets-message" class="notice" role="status" aria-live="polite"></p>
+      <p id="tickets-message" class="notice good" role="status" aria-live="polite" hidden></p>
       <div id="tickets-error" role="alert"></div>
-      <p id="tickets-count" role="status" aria-live="polite">Loading your bookings...</p>
-      <ul id="tickets" class="cards" aria-busy="true"></ul>
-      <p id="empty" hidden><a href="index.html">Find an event</a></p>
+
+      <section id="offers-section" aria-labelledby="offers-heading" hidden>
+        <h2 id="offers-heading">A seat is waiting for you</h2>
+        <p class="section-note">You were first in line. Take the seat before the timer runs out, or it passes to the next person.</p>
+        <ul id="offers" class="ticket-list"></ul>
+      </section>
+
+      <section aria-labelledby="tickets-heading">
+        <h2 id="tickets-heading">Bookings</h2>
+        <p id="tickets-count" class="meta" role="status" aria-live="polite">Loading your bookings...</p>
+        <ul id="tickets" class="ticket-list" aria-busy="true"></ul>
+        <div id="empty" class="empty-state" hidden>
+          <h3>No tickets yet</h3>
+          <p>When you book an event it will show up here.</p>
+          <a class="button" href="index.html">Find an event</a>
+        </div>
+      </section>
+
+      <section id="waitlist-section" aria-labelledby="waitlist-heading" hidden>
+        <h2 id="waitlist-heading">Your waitlist</h2>
+        <p class="section-note">You are in line for these sold-out tickets. We offer a seat to the person who has waited longest.</p>
+        <ul id="waitlist" class="ticket-list"></ul>
+      </section>
     </main>
+
+    <dialog id="cancel-dialog" aria-labelledby="cancel-title">
+      <form method="dialog">
+        <h2 id="cancel-title">Cancel this booking?</h2>
+        <p id="cancel-event"></p>
+        <div id="refund-box" class="refund-box" aria-live="polite"></div>
+        <p id="cancel-note" class="hint"></p>
+        <div class="actions">
+          <button id="cancel-confirm" value="confirm" type="submit" class="danger">Yes, cancel</button>
+          <button value="cancel" type="submit" class="secondary">Keep my ticket</button>
+        </div>
+      </form>
+    </dialog>
+    <footer class="site-footer">
+      <p><strong>Gatepass</strong>: events, tickets and door check-in.</p>
+      <p>Payments on this site are simulated. No real money moves.</p>
+    </footer>
   </body>
 </html>

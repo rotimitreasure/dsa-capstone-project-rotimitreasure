@@ -25,10 +25,10 @@ const addBooking = (db, reference, { tier = "t1", event = "e1", quantity = 1, to
   db.prepare("INSERT INTO bookings (reference, event_id, tier_id, attendee_name, quantity, total_kobo, status) VALUES (?, ?, ?, 'Ada', ?, ?, ?)")
     .run(reference, event, tier, quantity, total, status);
 
-test("the four tables exist, and foreign keys are switched ON", () => {
+test("the tables exist, and foreign keys are switched ON", () => {
   const db = freshDb();
   const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
-  assert.deepEqual(names, ["bookings", "events", "ticket_tiers", "users"]);
+  assert.deepEqual(names, ["bookings", "events", "staff_assignments", "ticket_tiers", "users", "waitlist_entries"]);
   assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
 });
 

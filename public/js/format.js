@@ -24,6 +24,21 @@ export function formatDate(iso, timeZone = EVENT_TIME_ZONE) {
   }).format(date);
 }
 
+// "2026-12-05T17:00:00.000Z" -> { month: "DEC", day: "5", weekday: "Sat" }  (for the little date badge)
+export function dateParts(iso, timeZone = EVENT_TIME_ZONE) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return { month: "TBC", day: "-", weekday: "" };
+  const get = (options) => new Intl.DateTimeFormat("en-GB", { ...options, timeZone }).format(date);
+  return { month: get({ month: "short" }).toUpperCase(), day: get({ day: "numeric" }), weekday: get({ weekday: "short" }) };
+}
+
+// "2026-12-05T17:00:00.000Z" -> "6:00 pm"
+export function formatTime(iso, timeZone = EVENT_TIME_ZONE) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true, timeZone }).format(date);
+}
+
 // 600 -> "10:00"     59 -> "0:59"     0 -> "0:00"
 export function formatCountdown(totalSeconds) {
   const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -46,7 +61,8 @@ const STATUS_WORDS = {
   CHECKED_IN: ["Checked in", "badge-ok"],
 };
 
-export function describeBookingStatus(status) {
+export function describeBookingStatus(status, { expired = false } = {}) {
+  if (status === "CANCELLED" && expired) return { text: "Expired", badge: "badge-soldout" };
   const [text, badge] = STATUS_WORDS[status] ?? [String(status), "badge-few"];
   return { text, badge };
 }

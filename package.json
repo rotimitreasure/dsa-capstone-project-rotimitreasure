@@ -9,6 +9,7 @@
     "demo": "node scripts/demo.js",
     "benchmark": "node scripts/benchmark.js",
     "seed": "node scripts/seed.js",
+    "seed:demo": "node scripts/seed-demo.js",
     "oversell": "node scripts/oversell-demo.js"
   },
   "repository": {

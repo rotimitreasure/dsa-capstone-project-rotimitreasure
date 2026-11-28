@@ -11,6 +11,7 @@ const { DomainError } = require("../errors");
 const { Event, TicketTier } = require("../event");
 const { Booking } = require("../booking");
 const { assertTransition } = require("../bookingStateMachine");
+const { createClock } = require("../lib/clock");
 
 function rowToTier(row) {
   const tier = new TicketTier(row.id, row.name, row.price_kobo, row.capacity);
@@ -23,6 +24,10 @@ function rowToBooking(row) {
     row.reference, row.attendee_name, row.tier_id, row.quantity, row.total_kobo, row.owner_id
   );
   booking.status = row.status;
+  booking.expiresAt = row.expires_at ?? null;
+  booking.refundKobo = row.refund_kobo ?? 0;
+  booking.checkedInAt = row.checked_in_at ?? null;
+  booking.cancelReason = row.cancel_reason ?? null;
   return booking;
 }
 
@@ -31,9 +36,13 @@ function rowToUser(row) {
   return row && row.email ? { id: row.id, email: row.email, passwordHash: row.password_hash, role: row.role } : null;
 }
 
+// `clock` gives "now" (tests use a fake one). `offerSeconds` is how long a
+// waitlist offer holds a seat before it passes to the next person.
 class SqliteRepository {
-  constructor(db) {
+  constructor(db, { clock = createClock(), offerSeconds = 600 } = {}) {
     this.db = db;
+    this.clock = clock;
+    this.offerSeconds = offerSeconds;
   }
 
   // ---- events: written by the organizer ----------------------------------------
@@ -111,11 +120,11 @@ class SqliteRepository {
       try {
         this.db.prepare(
           `INSERT INTO bookings
-             (reference, event_id, tier_id, owner_id, attendee_name, quantity, total_kobo, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+             (reference, event_id, tier_id, owner_id, attendee_name, quantity, total_kobo, status, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           booking.reference, event.id, booking.tierId, booking.ownerId,
-          booking.attendeeName, booking.quantity, booking.totalKobo, booking.status
+          booking.attendeeName, booking.quantity, booking.totalKobo, booking.status, booking.expiresAt ?? null
         );
       } catch (error) {
         // The throw rolls the transaction back, so the seats we just took are given back.
@@ -128,17 +137,39 @@ class SqliteRepository {
     });
   }
 
-  // Cancels a booking and gives its seats back, exactly once.
-  async cancelBooking(event, booking) {
-    if (booking.status === "CANCELLED") throw new DomainError("ALREADY_CANCELLED");
+  // Cancels a booking and gives its seats back, exactly once. The seats go
+  // straight to the first people on the waitlist (inside the same transaction,
+  // so nobody can slip in between).
+  //   reason: "USER" (they cancelled) or "EXPIRED" (the 10 minute hold ran out)
+  async cancelBooking(event, booking, { reason = "USER" } = {}) {
+    if (booking.status === "CANCELLED" || booking.status === "REFUNDED") throw new DomainError("ALREADY_CANCELLED");
     assertTransition(booking.status, "CANCELLED");
     return this.#inTransaction(() => {
       const moved = this.db.prepare(
-        "UPDATE bookings SET status = 'CANCELLED' WHERE reference = ? AND status = ?"
-      ).run(booking.reference, booking.status);
+        "UPDATE bookings SET status = 'CANCELLED', cancel_reason = ? WHERE reference = ? AND status = ?"
+      ).run(reason, booking.reference, booking.status);
       if (moved.changes === 0) this.#statusChanged(booking.reference, "CANCELLED");
-      this.db.prepare("UPDATE ticket_tiers SET sold = sold - ? WHERE id = ?")
-        .run(booking.quantity, booking.tierId);
+      this.#releaseSeats(booking.tierId, booking.quantity, this.clock.now());
+      return this.#loadBooking(booking.reference);
+    });
+  }
+
+  // Cancels a PAID booking and records the money handed back. Like cancelBooking,
+  // it is a compare-and-set on the status, so cancelling twice releases the seats once.
+  // With nothing refunded the booking becomes CANCELLED, otherwise REFUNDED.
+  async refundBooking(event, booking, { refundKobo }) {
+    if (booking.status === "CANCELLED" || booking.status === "REFUNDED") throw new DomainError("ALREADY_CANCELLED");
+    if (!Number.isSafeInteger(refundKobo) || refundKobo < 0 || refundKobo > booking.totalKobo) {
+      throw new DomainError("VALIDATION");
+    }
+    const newStatus = refundKobo > 0 ? "REFUNDED" : "CANCELLED";
+    assertTransition(booking.status, newStatus);
+    return this.#inTransaction(() => {
+      const moved = this.db.prepare(
+        "UPDATE bookings SET status = ?, refund_kobo = ?, cancel_reason = 'USER' WHERE reference = ? AND status = 'PAID'"
+      ).run(newStatus, refundKobo, booking.reference);
+      if (moved.changes === 0) this.#statusChanged(booking.reference, newStatus);
+      this.#releaseSeats(booking.tierId, booking.quantity, this.clock.now());
       return this.#loadBooking(booking.reference);
     });
   }
@@ -148,9 +179,16 @@ class SqliteRepository {
   async changeBookingStatus(event, booking, newStatus) {
     if (newStatus === "CANCELLED") return this.cancelBooking(event, booking);
     assertTransition(booking.status, newStatus);
-    const moved = this.db.prepare(
-      "UPDATE bookings SET status = ? WHERE reference = ? AND status = ?"
-    ).run(newStatus, booking.reference, booking.status);
+    // Paying only works while the hold is still running (a booking with no
+    // expiry is an old one and is allowed).
+    const moved = newStatus === "PAID"
+      ? this.db.prepare(
+        `UPDATE bookings SET status = 'PAID', paid_at = ?
+         WHERE reference = ? AND status = ? AND (expires_at IS NULL OR expires_at > ?)`
+      ).run(this.clock.now().toISOString(), booking.reference, booking.status, this.clock.now().toISOString())
+      : this.db.prepare(
+        "UPDATE bookings SET status = ? WHERE reference = ? AND status = ?"
+      ).run(newStatus, booking.reference, booking.status);
     if (moved.changes === 0) this.#statusChanged(booking.reference, newStatus);
     return this.#loadBooking(booking.reference);
   }
@@ -198,7 +236,7 @@ class SqliteRepository {
     if (!tier) return null;
     const booked = this.db.prepare(
       `SELECT COUNT(*) AS bookings, COALESCE(SUM(quantity), 0) AS seats
-       FROM bookings WHERE tier_id = ? AND status <> 'CANCELLED'`
+       FROM bookings WHERE tier_id = ? AND status NOT IN ('CANCELLED', 'REFUNDED')`
     ).get(tierId);
     return {
       capacity: tier.capacity,
@@ -210,6 +248,197 @@ class SqliteRepository {
 
   async close() {
     this.db.close();
+  }
+
+
+  // ---- Build 8: holds that run out ----------------------------------------------------
+
+  // Cancels every unpaid booking whose hold has run out and releases its seats
+  // (and offers them to the waitlist). Each booking is its own transaction, and
+  // only a PENDING booking can move, so running this twice changes nothing.
+  // Returns how many bookings expired.
+  async expireStaleBookings(now = this.clock.now()) {
+    const due = this.db.prepare(
+      "SELECT reference, tier_id, quantity FROM bookings WHERE status = 'PENDING' AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY id"
+    ).all(now.toISOString());
+    let expired = 0;
+    for (const row of due) {
+      expired += this.#inTransaction(() => {
+        const moved = this.db.prepare(
+          "UPDATE bookings SET status = 'CANCELLED', cancel_reason = 'EXPIRED' WHERE reference = ? AND status = 'PENDING'"
+        ).run(row.reference);
+        if (moved.changes === 0) return 0; // paid or cancelled a moment ago
+        this.#releaseSeats(row.tier_id, row.quantity, now);
+        return 1;
+      });
+    }
+    return expired;
+  }
+
+  // ---- Build 8: the waitlist ----------------------------------------------------------
+
+  // Puts a person at the END of the line for a sold-out tier.
+  async joinWaitlist({ tierId, userId }) {
+    return this.#inTransaction(() => {
+      const tier = this.db.prepare(
+        `SELECT t.id, t.event_id, t.capacity, t.sold FROM ticket_tiers t
+         JOIN events e ON e.id = t.event_id WHERE t.id = ? AND e.status = 'PUBLISHED'`
+      ).get(tierId);
+      if (!tier) throw new DomainError("TICKET_TIER_NOT_FOUND");
+      if (tier.capacity - tier.sold > 0) throw new DomainError("NOT_SOLD_OUT");
+      this.#ensureUser(userId);
+      try {
+        const added = this.db.prepare(
+          "INSERT INTO waitlist_entries (event_id, tier_id, user_id, joined_at) VALUES (?, ?, ?, ?)"
+        ).run(tier.event_id, tierId, userId, this.clock.now().toISOString());
+        return this.#loadWaitlistEntry(Number(added.lastInsertRowid));
+      } catch (error) {
+        if (/UNIQUE constraint failed/.test(error.message)) throw new DomainError("ALREADY_ON_WAITLIST");
+        throw error;
+      }
+    });
+  }
+
+  // A person's own entries, newest first, with their place in the line.
+  async listWaitlistByUser(userId) {
+    if (typeof userId !== "string") return [];
+    const rows = this.db.prepare("SELECT id FROM waitlist_entries WHERE user_id = ? ORDER BY id DESC").all(userId);
+    return rows.map((row) => this.#loadWaitlistEntry(row.id));
+  }
+
+  async getWaitlistEntry(entryId) {
+    return this.#loadWaitlistEntry(entryId);
+  }
+
+  // Takes a person out of the line. If a seat was being held for them, it goes to the next person.
+  async leaveWaitlist(entryId, userId) {
+    return this.#inTransaction(() => {
+      const entry = this.db.prepare("SELECT * FROM waitlist_entries WHERE id = ?").get(entryId);
+      if (!entry) throw new DomainError("WAITLIST_ENTRY_NOT_FOUND");
+      if (entry.user_id !== userId) throw new DomainError("FORBIDDEN");
+      if (entry.status !== "WAITING" && entry.status !== "OFFERED") throw new DomainError("INVALID_STATE");
+      this.db.prepare("UPDATE waitlist_entries SET status = 'LEFT' WHERE id = ?").run(entryId);
+      if (entry.status === "OFFERED") this.#releaseSeats(entry.tier_id, 1, this.clock.now());
+      return this.#loadWaitlistEntry(entryId);
+    });
+  }
+
+  // Offers that were not answered in time: the held seat goes to the next person.
+  // Returns how many offers expired.
+  async expireStaleOffers(now = this.clock.now()) {
+    const due = this.db.prepare(
+      "SELECT id, tier_id FROM waitlist_entries WHERE status = 'OFFERED' AND offer_expires_at <= ? ORDER BY offer_expires_at, id"
+    ).all(now.toISOString());
+    let expired = 0;
+    for (const row of due) {
+      expired += this.#inTransaction(() => {
+        const moved = this.db.prepare(
+          "UPDATE waitlist_entries SET status = 'EXPIRED' WHERE id = ? AND status = 'OFFERED'"
+        ).run(row.id);
+        if (moved.changes === 0) return 0;
+        this.#releaseSeats(row.tier_id, 1, now);
+        return 1;
+      });
+    }
+    return expired;
+  }
+
+  // The person says yes to their offer. The seat is ALREADY theirs (it was counted
+  // as sold when it was offered), so this only turns the offer into an unpaid
+  // booking with a fresh hold. Returns { event, booking }.
+  async acceptWaitlistOffer({ entryId, userId, reference, holdSeconds }) {
+    const now = this.clock.now();
+    await this.expireStaleOffers(now); // an old offer must not be accepted
+    const created = this.#inTransaction(() => {
+      const entry = this.db.prepare("SELECT * FROM waitlist_entries WHERE id = ?").get(entryId);
+      if (!entry) throw new DomainError("WAITLIST_ENTRY_NOT_FOUND");
+      if (entry.user_id !== userId) throw new DomainError("FORBIDDEN");
+      if (entry.status === "EXPIRED") throw new DomainError("OFFER_EXPIRED");
+      if (entry.status !== "OFFERED") throw new DomainError("NO_OFFER");
+
+      const moved = this.db.prepare(
+        "UPDATE waitlist_entries SET status = 'ACCEPTED', booking_reference = ? WHERE id = ? AND status = 'OFFERED' AND offer_expires_at > ?"
+      ).run(reference, entryId, now.toISOString());
+      if (moved.changes === 0) throw new DomainError("OFFER_EXPIRED");
+
+      const tier = this.db.prepare("SELECT price_kobo FROM ticket_tiers WHERE id = ?").get(entry.tier_id);
+      const user = this.db.prepare("SELECT id FROM users WHERE id = ?").get(userId);
+      this.db.prepare(
+        `INSERT INTO bookings
+           (reference, event_id, tier_id, owner_id, attendee_name, quantity, total_kobo, status, expires_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?, 'PENDING', ?)`
+      ).run(reference, entry.event_id, entry.tier_id, user.id, user.id, tier.price_kobo,
+        new Date(now.getTime() + holdSeconds * 1000).toISOString());
+      return entry.event_id;
+    });
+    const event = await this.getEvent(created);
+    return { event, booking: event.bookings.get(reference) };
+  }
+
+  // ---- Build 9: staff and check-in -----------------------------------------------------
+
+  async assignStaff(eventId, staffUserId) {
+    this.db.prepare("INSERT OR IGNORE INTO staff_assignments (event_id, user_id) VALUES (?, ?)").run(eventId, staffUserId);
+  }
+
+  async listStaffForEvent(eventId) {
+    return this.db.prepare(
+      `SELECT u.id, u.email FROM staff_assignments a JOIN users u ON u.id = a.user_id
+       WHERE a.event_id = ? ORDER BY u.email`
+    ).all(eventId).map((row) => ({ id: row.id, email: row.email }));
+  }
+
+  async isStaffAssigned(eventId, userId) {
+    return Boolean(this.db.prepare("SELECT 1 FROM staff_assignments WHERE event_id = ? AND user_id = ?").get(eventId, userId));
+  }
+
+  // The events a staff member may scan for.
+  async listEventsForStaff(userId) {
+    const rows = this.db.prepare(
+      `SELECT e.* FROM staff_assignments a JOIN events e ON e.id = a.event_id
+       WHERE a.user_id = ? ORDER BY e.starts_at`
+    ).all(userId);
+    return rows.map((row) => this.#loadEvent(row));
+  }
+
+  // The ONE statement that decides who gets in: it only works while the booking
+  // is PAID. Two staff scanning at the same moment both run it, the database
+  // handles them one after the other, and only the first changes a row.
+  // Returns true for the person who was admitted.
+  async checkInBooking(reference, now = this.clock.now()) {
+    const moved = this.db.prepare(
+      "UPDATE bookings SET status = 'CHECKED_IN', checked_in_at = ? WHERE reference = ? AND status = 'PAID'"
+    ).run(now.toISOString(), reference);
+    return moved.changes === 1;
+  }
+
+  // The organizer's view of an event's bookings (with the buyer's email).
+  async listBookingsForEvent(eventId) {
+    return this.db.prepare(
+      `SELECT b.reference, b.tier_id, b.quantity, b.total_kobo, b.status, b.refund_kobo, b.created_at, b.checked_in_at,
+              u.email AS buyer_email, t.name AS tier_name
+       FROM bookings b
+       LEFT JOIN users u ON u.id = b.owner_id
+       LEFT JOIN ticket_tiers t ON t.id = b.tier_id
+       WHERE b.event_id = ? ORDER BY b.id DESC`
+    ).all(eventId).map((row) => ({
+      reference: row.reference,
+      tierId: row.tier_id,
+      tierName: row.tier_name,
+      buyerEmail: row.buyer_email,
+      quantity: row.quantity,
+      totalKobo: row.total_kobo,
+      refundKobo: row.refund_kobo,
+      status: row.status,
+      createdAt: row.created_at,
+      checkedInAt: row.checked_in_at,
+    }));
+  }
+
+  async countWaitlist(eventId) {
+    return Number(this.db.prepare(
+      "SELECT COUNT(*) AS n FROM waitlist_entries WHERE event_id = ? AND status IN ('WAITING', 'OFFERED')"
+    ).get(eventId).n);
   }
 
   // ---- private helpers ----------------------------------------------------------------
@@ -228,6 +457,65 @@ class SqliteRepository {
 
   #ensureUser(userId) {
     if (userId) this.db.prepare("INSERT OR IGNORE INTO users (id) VALUES (?)").run(userId);
+  }
+
+  // Gives seats back AND hands them straight to the first people waiting.
+  // Always called inside a transaction.
+  #releaseSeats(tierId, quantity, now) {
+    this.db.prepare("UPDATE ticket_tiers SET sold = sold - ? WHERE id = ?").run(quantity, tierId);
+    this.#offerFreeSeats(tierId, now);
+  }
+
+  // While a seat is free and somebody is waiting: offer it to the person who
+  // has waited LONGEST. The offer HOLDS the seat by counting it as sold, so a
+  // buyer who arrives a moment later finds the tier still sold out.
+  #offerFreeSeats(tierId, now) {
+    const expires = new Date(now.getTime() + this.offerSeconds * 1000).toISOString();
+    for (;;) {
+      const tier = this.db.prepare("SELECT capacity, sold FROM ticket_tiers WHERE id = ?").get(tierId);
+      if (!tier || tier.capacity - tier.sold <= 0) return;
+      const next = this.db.prepare(
+        "SELECT id FROM waitlist_entries WHERE tier_id = ? AND status = 'WAITING' ORDER BY id LIMIT 1"
+      ).get(tierId);
+      if (!next) return;
+      this.db.prepare(
+        "UPDATE waitlist_entries SET status = 'OFFERED', offered_at = ?, offer_expires_at = ? WHERE id = ?"
+      ).run(now.toISOString(), expires, next.id);
+      this.db.prepare("UPDATE ticket_tiers SET sold = sold + 1 WHERE id = ?").run(tierId);
+    }
+  }
+
+  #loadWaitlistEntry(entryId) {
+    const row = this.db.prepare(
+      `SELECT w.*, e.title AS event_title, e.city, e.venue, e.starts_at, t.name AS tier_name, t.price_kobo
+       FROM waitlist_entries w
+       JOIN events e ON e.id = w.event_id
+       JOIN ticket_tiers t ON t.id = w.tier_id
+       WHERE w.id = ?`
+    ).get(entryId);
+    if (!row) return null;
+    const position = row.status === "WAITING"
+      ? Number(this.db.prepare(
+        "SELECT COUNT(*) AS n FROM waitlist_entries WHERE tier_id = ? AND status = 'WAITING' AND id <= ?"
+      ).get(row.tier_id, row.id).n)
+      : null;
+    return {
+      id: row.id,
+      userId: row.user_id,
+      eventId: row.event_id,
+      eventTitle: row.event_title,
+      city: row.city,
+      venue: row.venue,
+      startsAt: row.starts_at,
+      tierId: row.tier_id,
+      tierName: row.tier_name,
+      priceKobo: row.price_kobo,
+      status: row.status,
+      position,
+      joinedAt: row.joined_at,
+      offerExpiresAt: row.offer_expires_at,
+      bookingReference: row.booking_reference,
+    };
   }
 
   #loadEvent(row) {
@@ -250,13 +538,14 @@ class SqliteRepository {
   #statusChanged(reference, wanted) {
     const row = this.db.prepare("SELECT status FROM bookings WHERE reference = ?").get(reference);
     if (!row) throw new DomainError("BOOKING_NOT_FOUND");
-    if (wanted === "CANCELLED" && row.status === "CANCELLED") throw new DomainError("ALREADY_CANCELLED");
+    const goneAlready = row.status === "CANCELLED" || row.status === "REFUNDED";
+    if ((wanted === "CANCELLED" || wanted === "REFUNDED") && goneAlready) throw new DomainError("ALREADY_CANCELLED");
     throw new DomainError("INVALID_TRANSITION", { from: row.status, to: wanted });
   }
 }
 
-function createSqliteRepository(db) {
-  return new SqliteRepository(db);
+function createSqliteRepository(db, options) {
+  return new SqliteRepository(db, options);
 }
 
 module.exports = { SqliteRepository, createSqliteRepository };

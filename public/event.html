@@ -3,82 +3,110 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Event - Event Ticketing</title>
+    <meta name="theme-color" content="#15112b" />
+    <meta name="description" content="Choose your tickets." />
+    <title>Event - Gatepass</title>
+    <link rel="icon" href="img/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="css/styles.css" />
     <script type="module" src="js/pages/event.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to the event</a>
     <header class="site-header">
-      <a class="brand" href="index.html">Event Ticketing</a>
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Gatepass</a>
       <nav id="site-nav" class="site-nav" aria-label="Main"></nav>
     </header>
 
+    <div id="event-hero" class="event-hero" hidden>
+      <div id="event-poster" class="poster"></div>
+      <div class="event-hero-text">
+        <h1 id="event-title-heading"></h1>
+        <p id="event-when" class="meta"></p>
+        <p id="event-where" class="meta"></p>
+      </div>
+    </div>
     <main id="main">
-      <p><a href="index.html">&larr; All events</a></p>
+      <p><a class="back-link" href="index.html">&larr; All events</a></p>
       <noscript><p class="notice">This site needs JavaScript to show events.</p></noscript>
       <p id="page-message" class="notice" role="status" aria-live="polite" hidden></p>
       <div id="event-error" role="alert"></div>
-
-      <article id="event" aria-busy="true"><p>Loading event...</p></article>
-
-      <section id="checkout" aria-labelledby="checkout-heading" hidden>
-        <h2 id="checkout-heading" tabindex="-1">Checkout</h2>
-
-        <div id="checkout-flow">
-          <dl id="summary" class="summary"></dl>
-          <p class="hold">Your seats are held for <strong id="countdown" role="timer" aria-live="off">10:00</strong></p>
-          <p id="hold-status" role="status" aria-live="polite"></p>
-
-          <form id="pay-form" novalidate>
-            <fieldset id="pay-fields">
-              <legend>Pay with a card (test payment)</legend>
-              <p class="hint">No real money moves. Card 4242 4242 4242 4242 works. Card 4000 0000 0000 0002 is declined.</p>
-              <div class="field">
-                <label for="card-name">Name on card</label>
-                <input id="card-name" type="text" autocomplete="cc-name" aria-describedby="card-name-error" />
-                <p id="card-name-error" class="field-error"></p>
-              </div>
-              <div class="field">
-                <label for="card-number">Card number</label>
-                <input id="card-number" type="text" inputmode="numeric" autocomplete="cc-number" aria-describedby="card-number-error" />
-                <p id="card-number-error" class="field-error"></p>
-              </div>
-              <div class="row">
-                <div class="field">
-                  <label for="card-expiry">Expiry (MM/YY)</label>
-                  <input id="card-expiry" type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" aria-describedby="card-expiry-error" />
-                  <p id="card-expiry-error" class="field-error"></p>
+      <div class="event-layout">
+        <div>
+          <article id="event" aria-busy="true"><p>Loading event...</p></article>
+          <section id="checkout" aria-labelledby="checkout-heading" hidden>
+            <h2 id="checkout-heading" tabindex="-1">Checkout</h2>
+            <div id="checkout-flow">
+              <dl id="summary" class="summary"></dl>
+              <p class="hold"><span>Your seats are held for</span> <strong id="countdown" role="timer" aria-live="off">10:00</strong></p>
+              <p id="hold-status" role="status" aria-live="polite"></p>
+              <form id="pay-form" novalidate>
+                <fieldset id="pay-fields">
+                  <legend>Pay with a card (test payment)</legend>
+                  <p class="hint">No real money moves. Card 4242 4242 4242 4242 works. Card 4000 0000 0000 0002 is declined.</p>
+                  <div class="field">
+                    <label for="card-name">Name on card</label>
+                    <input id="card-name" type="text" autocomplete="cc-name" aria-describedby="card-name-error" />
+                    <p id="card-name-error" class="field-error"></p>
+                  </div>
+                  <div class="field">
+                    <label for="card-number">Card number</label>
+                    <input id="card-number" type="text" inputmode="numeric" autocomplete="cc-number" aria-describedby="card-number-error" />
+                    <p id="card-number-error" class="field-error"></p>
+                  </div>
+                  <div class="row">
+                    <div class="field">
+                      <label for="card-expiry">Expiry (MM/YY)</label>
+                      <input id="card-expiry" type="text" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" aria-describedby="card-expiry-error" />
+                      <p id="card-expiry-error" class="field-error"></p>
+                    </div>
+                    <div class="field">
+                      <label for="card-cvc">Security code</label>
+                      <input id="card-cvc" type="text" inputmode="numeric" autocomplete="cc-csc" maxlength="4" aria-describedby="card-cvc-error" />
+                      <p id="card-cvc-error" class="field-error"></p>
+                    </div>
+                  </div>
+                </fieldset>
+                <p id="pay-error" class="form-error pay-error" role="alert"></p>
+                <div class="actions">
+                  <button id="pay-button" type="submit">Pay</button>
+                  <button id="cancel-button" type="button" class="secondary">Cancel booking</button>
                 </div>
-                <div class="field">
-                  <label for="card-cvc">Security code</label>
-                  <input id="card-cvc" type="text" inputmode="numeric" autocomplete="cc-csc" maxlength="4" aria-describedby="card-cvc-error" />
-                  <p id="card-cvc-error" class="field-error"></p>
-                </div>
+              </form>
+              <div id="expired" hidden>
+                <p class="form-error">Time is up. Your hold has expired and the seats were released.</p>
+                <button id="restart-button" type="button">Choose tickets again</button>
               </div>
-            </fieldset>
-            <p id="pay-error" class="form-error" role="alert"></p>
-            <div class="actions">
-              <button id="pay-button" type="submit">Pay</button>
-              <button id="cancel-button" type="button" class="secondary">Cancel booking</button>
             </div>
-          </form>
-
-          <div id="expired" hidden>
-            <p class="form-error">Time is up. Your hold has expired and the seats were released.</p>
-            <button id="restart-button" type="button">Choose tickets again</button>
-          </div>
+            <div id="confirmation" hidden>
+              <svg class="check-draw" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="26"></circle><path d="M14 27 l8 8 l16 -18"></path></svg>
+              <h2 id="confirmation-heading" tabindex="-1">You're going!</h2>
+              <p>Your reference code is</p>
+              <p id="reference" class="reference"></p>
+              <div id="confirmation-qr"></div>
+              <p class="hint">Show this QR code at the door. It is also saved under My tickets.</p>
+              <dl id="confirmation-details" class="summary"></dl>
+              <div class="actions">
+                <a class="button" href="tickets.html">Open my tickets</a>
+                <a class="button secondary" href="index.html">Back to all events</a>
+              </div>
+            </div>
+          </section>
         </div>
-
-        <div id="confirmation" hidden>
-          <h2 id="confirmation-heading" tabindex="-1">Booking confirmed</h2>
-          <p>Your reference code is</p>
-          <p id="reference" class="reference"></p>
-          <p>Keep it safe. You need it to find your booking.</p>
-          <dl id="confirmation-details" class="summary"></dl>
-          <p><a href="index.html">Back to all events</a></p>
-        </div>
-      </section>
+        <aside id="event-aside" class="about-card" aria-label="Event details" hidden>
+          <h2>Good to know</h2>
+          <dl id="facts" class="facts"></dl>
+          <ul class="policy" aria-label="Refund policy">
+            <li><span>7 days or more before</span> <strong>100% back</strong></li>
+            <li><span>2 to 7 days before</span> <strong>50% back</strong></li>
+            <li><span>Less than 2 days</span> <strong>No refund</strong></li>
+          </ul>
+          <p class="hint">Unpaid tickets are held for 10 minutes. Sold out? Join the waitlist: if a seat frees up, the person who has waited longest gets the first chance.</p>
+        </aside>
+      </div>
     </main>
+    <footer class="site-footer">
+      <p><strong>Gatepass</strong>: events, tickets and door check-in.</p>
+      <p>Payments on this site are simulated. No real money moves.</p>
+    </footer>
   </body>
 </html>
