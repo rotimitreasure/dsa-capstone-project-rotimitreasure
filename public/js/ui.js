@@ -46,3 +46,32 @@ export function clear(node, children = []) {
   append(node, children);
   return node;
 }
+
+// ---- small messages (toasts) and the confirm box ---------------------------------------------------
+// A toast says what just happened and goes away by itself. It is a live region,
+// so a screen reader reads it out. Text only, like everything else.
+let toastBox = null;
+export function toast(message, kind = "good", milliseconds = 4500) {
+  if (!toastBox) {
+    toastBox = el("div", { class: "toasts", role: "status", "aria-live": "polite" });
+    document.body.append(toastBox);
+  }
+  const node = el("div", { class: `toast ${kind}`, text: message });
+  toastBox.append(node);
+  setTimeout(() => node.remove(), milliseconds);
+}
+
+// A <dialog> the page already contains: open it, and wait for "confirm" or "cancel".
+// Resolves true when the person confirms. (Escape and the cancel button resolve false.)
+export function askDialog(dialog, { onOpen } = {}) {
+  return new Promise((resolve) => {
+    const finish = () => {
+      dialog.removeEventListener("close", finish);
+      resolve(dialog.returnValue === "confirm");
+    };
+    dialog.returnValue = "cancel";
+    dialog.addEventListener("close", finish);
+    if (onOpen) onOpen();
+    dialog.showModal();
+  });
+}

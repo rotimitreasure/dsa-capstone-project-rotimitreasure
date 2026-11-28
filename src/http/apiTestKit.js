@@ -40,7 +40,9 @@ const eventFields = (extra = {}) => ({
   title: "Lagos Tech Meetup",
   city: "Lagos",
   venue: "Yaba Hub",
-  startsAt: "2026-12-05T17:00:00Z",
+  // Always 30 days from now, so the refund rules (which depend on how far away
+  // the event is) give the same answer whenever the tests are run.
+  startsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
   ...extra,
 });
 

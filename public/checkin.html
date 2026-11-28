@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#15112b" />
+    <meta name="description" content="Scan tickets at the door." />
+    <title>Door check-in - Gatepass</title>
+    <link rel="icon" href="img/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/styles.css" />
+    <script type="module" src="js/pages/checkin.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to the scanner</a>
+    <header class="site-header">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Gatepass</a>
+      <nav id="site-nav" class="site-nav" aria-label="Main"></nav>
+    </header>
+
+    <main id="main">
+      <div class="page-head">
+        <h1>Door check-in</h1>
+        <p>Choose the event you are working, then scan each ticket's QR code or type the code in.</p>
+      </div>
+      <noscript><p class="notice">This site needs JavaScript.</p></noscript>
+      <div id="not-staff" hidden>
+        <p class="form-error">Only staff accounts can check people in. Log out, then create an account and choose "Check people in at the door".</p>
+      </div>
+      <div id="door-content" class="door-panel" hidden>
+        <div id="door-error" class="form-error" role="alert"></div>
+        <div id="no-events" class="empty-state" hidden>
+          <h3>No events yet</h3>
+          <p>An organizer has to assign you to an event first. Give them the email you signed up with.</p>
+        </div>
+        <div id="door-tools">
+          <div class="field">
+            <label for="door-event">Event</label>
+            <select id="door-event"></select>
+          </div>
+          <div id="door-result" class="door-result idle" role="status" aria-live="assertive">
+            <p class="verdict">Ready to scan</p>
+            <p>Waiting for a ticket</p>
+          </div>
+          <div class="door-counter" aria-live="polite"><span>Admitted this session</span> <strong id="door-count">0</strong></div>
+          <form id="door-form" novalidate>
+            <div class="field">
+              <label for="door-code">Ticket code</label>
+              <input id="door-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="door-code-hint" />
+              <p id="door-code-hint" class="hint">Paste or type the code under the QR, or use a handheld scanner.</p>
+            </div>
+            <div class="actions">
+              <button id="door-button" type="submit">Check in</button>
+              <button id="camera-button" type="button" class="secondary" hidden>Scan with camera</button>
+            </div>
+          </form>
+          <div id="camera-box" class="camera-box" hidden><video id="camera-video" playsinline muted></video></div>
+        </div>
+      </div>
+    </main>
+    <footer class="site-footer">
+      <p><strong>Gatepass</strong>: events, tickets and door check-in.</p>
+      <p>Payments on this site are simulated. No real money moves.</p>
+    </footer>
+  </body>
+</html>

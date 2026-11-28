@@ -13,6 +13,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { DomainError } = require("../errors");
 const { createRouter } = require("./router");
+const { BASE_HEADERS, PAGE_HEADERS, HSTS } = require("./securityHeaders");
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MB
 const BODY_METHODS = new Set(["POST", "PUT", "PATCH"]);
@@ -39,17 +40,29 @@ const ERRORS = {
   EMAIL_TAKEN: [409, "That email is already registered"],
   FORBIDDEN: [403, "You are not allowed to do that"],
   PAYMENT_DECLINED: [402, "The payment was declined"],
+  // Build 8
+  EVENT_STARTED: [409, "The event has already started"],
+  BOOKING_EXPIRED: [409, "The time to pay for this booking has run out"],
+  NOT_SOLD_OUT: [409, "This ticket tier still has seats: book one instead"],
+  ALREADY_ON_WAITLIST: [409, "You are already on the waitlist for this ticket tier"],
+  OFFER_EXPIRED: [409, "The time to accept this offer has run out"],
+  NO_OFFER: [409, "There is no offer to accept"],
+  WAITLIST_ENTRY_NOT_FOUND: [404, "Waitlist entry not found"],
+  REFUND_FAILED: [502, "The refund could not be paid out"],
+  // Build 9
+  INVALID_TICKET: [400, "This ticket code is not valid"],
+  WRONG_EVENT: [409, "This ticket is for a different event"],
+  DUPLICATE_SCAN: [409, "This ticket was already used"],
+  TICKET_CANCELLED: [409, "This booking was cancelled or refunded"],
+  STAFF_NOT_FOUND: [404, "There is no staff account with that email"],
+  RATE_LIMITED: [429, "Too many attempts. Please wait a moment and try again"],
 };
 
-// Extra safety for every page. The login token lives in the browser, so we
-// tell the browser to run ONLY our own scripts (no inline scripts, nothing
-// from other sites), and never to show our pages inside another site.
-const PAGE_HEADERS = {
-  "Content-Security-Policy":
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
-    "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-  "X-Frame-Options": "DENY",
-  "Referrer-Policy": "no-referrer",
+// A few errors carry one extra fact the screen needs. Only these fields are
+// ever sent, so an internal detail cannot leak by accident.
+const SAFE_DETAILS = {
+  DUPLICATE_SCAN: ["checkedInAt"],
+  RATE_LIMITED: ["retryAfterSeconds"],
 };
 
 const CONTENT_TYPES = {
@@ -63,6 +76,10 @@ const CONTENT_TYPES = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".ico": "image/x-icon",
+  ".webp": "image/webp",
+  ".ttf": "font/ttf",
+  ".woff2": "font/woff2",
+  ".webmanifest": "application/manifest+json",
 };
 
 function sendJson(res, status, body, { head = false, headers = {} } = {}) {
@@ -70,8 +87,8 @@ function sendJson(res, status, body, { head = false, headers = {} } = {}) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(text),
-    "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-store",
+    ...(res.baseHeaders ?? BASE_HEADERS),
     ...headers,
   });
   res.end(head ? undefined : text);
@@ -86,15 +103,22 @@ function sendError(res, error, logger, head = false) {
   let status = 500;
   let code = "INTERNAL_ERROR";
   let message = "Something went wrong";
+  let details;
   if (error instanceof DomainError && ERRORS[error.code]) {
     [status, message] = ERRORS[error.code];
     code = error.code;
+    const allowed = SAFE_DETAILS[code];
+    if (allowed) {
+      details = Object.fromEntries(allowed.filter((key) => error.details?.[key] !== undefined).map((key) => [key, error.details[key]]));
+    }
   } else {
     // The real details stay on the SERVER, in the log. The client never sees them.
     logger(error);
   }
   const headers = error?.details?.allow ? { Allow: error.details.allow } : {};
-  sendJson(res, status, { error: { code, message } }, { head, headers });
+  if (code === "RATE_LIMITED" && details?.retryAfterSeconds) headers["Retry-After"] = String(details.retryAfterSeconds);
+  const body = details && Object.keys(details).length > 0 ? { error: { code, message, details } } : { error: { code, message } };
+  sendJson(res, status, body, { head, headers });
 }
 
 // We read the path ourselves instead of using new URL(): the URL parser treats
@@ -174,12 +198,14 @@ async function serveStatic(publicDir, pathname, method, res) {
   const file = await resolvePublicFile(publicDir, pathname);
   const data = await fs.readFile(file);
   const isHtml = path.extname(file).toLowerCase() === ".html";
+  const ext = path.extname(file).toLowerCase();
+  const longLived = ext === ".ttf" || ext === ".woff2" || ext === ".webp" || ext === ".svg" || ext === ".png" || ext === ".jpg";
   res.writeHead(200, {
     ...(isHtml ? PAGE_HEADERS : {}),
-    "Content-Type": CONTENT_TYPES[path.extname(file).toLowerCase()] || "application/octet-stream",
+    ...(res.baseHeaders ?? BASE_HEADERS),
+    "Content-Type": CONTENT_TYPES[ext] || "application/octet-stream",
     "Content-Length": data.length,
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-cache",
+    "Cache-Control": longLived ? "public, max-age=604800" : "no-cache",
   });
   res.end(method === "HEAD" ? undefined : data);
 }
@@ -188,16 +214,29 @@ async function serveStatic(publicDir, pathname, method, res) {
 
 // createApp returns a node:http Server that is NOT listening yet.
 // Handlers get ({ params, query, body, headers }) and return { status, body }.
+//   trustProxy: true behind Render/Vercel, so the visitor's real address
+//               (X-Forwarded-For) is used for rate limiting, and HSTS is sent.
 function createApp({
   router = createRouter(),
   publicDir = path.join(__dirname, "..", "..", "public"),
   logger = console.error,
+  trustProxy = false,
 } = {}) {
   if (!router.match("GET", "/health")) {
     router.get("/health", () => ({ status: 200, body: { status: "ok" } }));
   }
 
+  // Who is asking? Behind a proxy the first X-Forwarded-For address is the visitor.
+  function clientIp(req) {
+    if (trustProxy) {
+      const forwarded = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
+      if (forwarded) return forwarded;
+    }
+    return req.socket.remoteAddress ?? "unknown";
+  }
+
   async function handle(req, res) {
+    res.baseHeaders = trustProxy ? { ...BASE_HEADERS, ...HSTS } : BASE_HEADERS;
     const { pathname, query } = parseUrl(req);
     const isHead = req.method === "HEAD";
     const method = isHead ? "GET" : req.method; // HEAD uses the GET route
@@ -205,10 +244,10 @@ function createApp({
     const match = router.match(method, pathname);
     if (match) {
       const body = BODY_METHODS.has(method) ? await readJsonBody(req) : undefined;
-      const result = (await match.handler({ params: match.params, query, body, headers: req.headers })) || {};
+      const result = (await match.handler({ params: match.params, query, body, headers: req.headers, ip: clientIp(req) })) || {};
       const status = result.status ?? 200;
       if (status === 204 || result.body === undefined) {
-        res.writeHead(status, { "X-Content-Type-Options": "nosniff" });
+        res.writeHead(status, res.baseHeaders ?? BASE_HEADERS);
         res.end();
         return;
       }

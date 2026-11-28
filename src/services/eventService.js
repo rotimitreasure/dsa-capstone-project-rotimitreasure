@@ -54,6 +54,46 @@ function createEventService({ repository }) {
       return eventView(event);
     },
 
+    // S: an organizer sees the bookings for THEIR OWN events only (FORBIDDEN otherwise).
+    async listEventBookings(userId, eventId) {
+      const event = await loadOwnedEvent(userId, eventId);
+      const bookings = await repository.listBookingsForEvent(eventId);
+      const live = bookings.filter((b) => b.status === "PAID" || b.status === "CHECKED_IN");
+      return {
+        event: eventView(event),
+        bookings,
+        summary: {
+          ticketsSold: live.reduce((total, b) => total + b.quantity, 0),
+          revenueKobo: live.reduce((total, b) => total + b.totalKobo, 0),
+          refundedKobo: bookings.reduce((total, b) => total + b.refundKobo, 0),
+          checkedIn: bookings.filter((b) => b.status === "CHECKED_IN").reduce((total, b) => total + b.quantity, 0),
+          waitlist: await repository.countWaitlist(eventId),
+        },
+      };
+    },
+
+    // The organizer chooses which staff members may scan tickets for this event.
+    async assignStaff(userId, eventId, input) {
+      const event = await loadOwnedEvent(userId, eventId);
+      const { email } = requireObject(input);
+      if (typeof email !== "string" || email.trim() === "") throw new DomainError("VALIDATION");
+      const staff = await repository.findUserByEmail(email.trim().toLowerCase());
+      if (!staff || staff.role !== "staff") throw new DomainError("STAFF_NOT_FOUND");
+      await repository.assignStaff(event.id, staff.id);
+      return { staff: await repository.listStaffForEvent(event.id) };
+    },
+
+    async listStaff(userId, eventId) {
+      const event = await loadOwnedEvent(userId, eventId);
+      return { staff: await repository.listStaffForEvent(event.id) };
+    },
+
+    // The events a staff member is assigned to (the door app shows only these).
+    async listStaffEvents(userId) {
+      const events = await repository.listEventsForStaff(userId);
+      return events.map(eventView);
+    },
+
     // The organizer's own events, drafts included, newest first.
     async listOwnEvents(userId) {
       const events = await repository.listEvents();

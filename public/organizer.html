@@ -3,33 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Organizer - Event Ticketing</title>
+    <meta name="theme-color" content="#15112b" />
+    <meta name="description" content="Create events, sell tickets and watch your bookings." />
+    <title>Organizer - Gatepass</title>
+    <link rel="icon" href="img/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="css/styles.css" />
     <script type="module" src="js/pages/organizer.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to the content</a>
     <header class="site-header">
-      <a class="brand" href="index.html">Event Ticketing</a>
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Gatepass</a>
       <nav id="site-nav" class="site-nav" aria-label="Main"></nav>
     </header>
 
     <main id="main">
-      <h1>Organizer</h1>
-      <noscript><p class="notice">This site needs JavaScript.</p></noscript>
-
-      <div id="not-organizer" hidden>
-        <p class="form-error">Only organizer accounts can use this page. Log out, then create an account and choose "Sell tickets (organizer)".</p>
+      <div class="page-head">
+        <h1>Organizer</h1>
+        <p>Create events, add ticket tiers, publish, and watch your bookings come in.</p>
       </div>
-
+      <noscript><p class="notice">This site needs JavaScript.</p></noscript>
+      <div id="not-organizer" hidden>
+        <p class="form-error">Only organizer accounts can use this page. Log out, then create an account and choose "Sell tickets".</p>
+      </div>
       <div id="organizer-content" hidden>
-        <p id="organizer-message" class="notice" role="status" aria-live="polite"></p>
+        <p id="organizer-message" class="notice good" role="status" aria-live="polite" hidden></p>
         <div id="organizer-error" class="form-error" role="alert"></div>
+        <div id="stats" class="stats" aria-label="Your totals"></div>
 
-        <section aria-labelledby="create-heading">
-          <h2 id="create-heading">Create an event</h2>
+        <details class="create-panel" id="create-panel">
+          <summary id="create-heading">Create an event</summary>
           <form id="event-form" novalidate>
-            <div class="field">
+            <div class="field wide">
               <label for="event-title">Title</label>
               <input id="event-title" type="text" autocomplete="off" aria-describedby="event-title-error" />
               <p id="event-title-error" class="field-error"></p>
@@ -43,22 +48,26 @@
               <label for="event-venue">Venue</label>
               <input id="event-venue" type="text" autocomplete="off" />
             </div>
-            <div class="field">
+            <div class="field wide">
               <label for="event-when">Date and time (Nigerian time)</label>
               <input id="event-when" type="datetime-local" aria-describedby="event-when-error" />
               <p id="event-when-error" class="field-error"></p>
             </div>
-            <p id="create-error" class="form-error" role="alert"></p>
-            <button id="create-button" type="submit">Create event</button>
+            <p id="create-error" class="form-error wide" role="alert"></p>
+            <div class="wide"><button id="create-button" type="submit">Create event</button></div>
           </form>
-        </section>
+        </details>
 
         <section aria-labelledby="events-heading">
           <h2 id="events-heading">Your events</h2>
-          <p id="events-count" role="status" aria-live="polite">Loading...</p>
-          <ul id="events" class="cards" aria-busy="true"></ul>
+          <p id="events-count" class="meta" role="status" aria-live="polite">Loading...</p>
+          <ul id="events" class="cards organizer-list" aria-busy="true"></ul>
         </section>
       </div>
     </main>
+    <footer class="site-footer">
+      <p><strong>Gatepass</strong>: events, tickets and door check-in.</p>
+      <p>Payments on this site are simulated. No real money moves.</p>
+    </footer>
   </body>
 </html>

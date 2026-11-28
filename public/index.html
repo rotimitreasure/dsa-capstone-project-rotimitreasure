@@ -3,60 +3,82 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Find an event - Event Ticketing</title>
+    <meta name="theme-color" content="#15112b" />
+    <meta name="description" content="Find events near you, book tickets in seconds and walk in with a QR code." />
+    <title>Find an event - Gatepass</title>
+    <link rel="icon" href="img/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="css/styles.css" />
     <script type="module" src="js/pages/home.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#results-heading">Skip to the events</a>
     <header class="site-header">
-      <a class="brand" href="index.html">Event Ticketing</a>
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Gatepass</a>
       <nav id="site-nav" class="site-nav" aria-label="Main"></nav>
     </header>
 
-    <main>
-      <h1>Find an event</h1>
-      <noscript><p class="notice">This site needs JavaScript to show events.</p></noscript>
+    <section class="hero" aria-label="Search for events">
+      <div class="hero-inner">
+        <div>
+          <h1>Find your next night out</h1>
+          <p class="hero-lead">Concerts, meetups and festivals. Book in seconds, pay safely, and walk in with a QR code on your phone.</p>
+          <noscript><p class="notice">This site needs JavaScript to show events.</p></noscript>
+          <form id="filters" class="hero-search" role="search" aria-label="Search events" novalidate>
+            <div class="field">
+              <label for="q">Search by title or venue</label>
+              <input id="q" name="q" type="search" autocomplete="off" placeholder="Try &quot;Lagos&quot; or &quot;jazz&quot;" />
+            </div>
+            <div class="field">
+              <label for="city">City</label>
+              <select id="city" name="city">
+                <option value="">All cities</option>
+              </select>
+            </div>
+            <button type="submit">Search</button>
+          </form>
+        </div>
+        <div class="hero-ticket-wrap"><div id="hero-ticket" class="hero-ticket" aria-hidden="true"></div></div>
+      </div>
+    </section>
 
-      <form id="filters" class="filters" role="search" aria-label="Search events" novalidate>
-        <div class="field">
-          <label for="q">Search by title or venue</label>
-          <input id="q" name="q" type="search" autocomplete="off" />
+    <main id="main">
+      <details class="more-filters" id="more-filters">
+        <summary>More filters and sorting</summary>
+        <div class="filters-body">
+          <div class="field">
+            <label for="maxPrice">Maximum price (₦)</label>
+            <input id="maxPrice" name="maxPrice" type="text" inputmode="numeric" autocomplete="off" aria-describedby="maxPrice-error" form="filters" />
+            <p id="maxPrice-error" class="field-error" role="alert"></p>
+          </div>
+          <div class="field">
+            <label for="sortBy">Sort by</label>
+            <select id="sortBy" name="sortBy" form="filters">
+              <option value="date">Date (soonest first)</option>
+              <option value="price">Price (lowest first)</option>
+              <option value="availability">Most seats left</option>
+            </select>
+          </div>
+          <div class="field check">
+            <label><input id="onlyAvailable" name="onlyAvailable" type="checkbox" form="filters" /> Only events with seats left</label>
+          </div>
+          <div class="field actions">
+            <button id="reset-filters" type="button" class="secondary">Reset filters</button>
+          </div>
         </div>
-        <div class="field">
-          <label for="city">City</label>
-          <select id="city" name="city">
-            <option value="">All cities</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="maxPrice">Maximum price (₦)</label>
-          <input id="maxPrice" name="maxPrice" type="text" inputmode="numeric" autocomplete="off" aria-describedby="maxPrice-error" />
-          <p id="maxPrice-error" class="field-error" role="alert"></p>
-        </div>
-        <div class="field">
-          <label for="sortBy">Sort by</label>
-          <select id="sortBy" name="sortBy">
-            <option value="date">Date (soonest first)</option>
-            <option value="price">Price (lowest first)</option>
-            <option value="availability">Most seats left</option>
-          </select>
-        </div>
-        <div class="field check">
-          <label><input id="onlyAvailable" name="onlyAvailable" type="checkbox" /> Only events with seats left</label>
-        </div>
-        <div class="actions">
-          <button type="submit">Search</button>
-          <button id="reset-filters" type="button" class="secondary">Reset</button>
-        </div>
-      </form>
+      </details>
 
       <section aria-labelledby="results-heading">
-        <h2 id="results-heading" tabindex="-1">Events</h2>
-        <p id="result-count" role="status" aria-live="polite">Loading events...</p>
+        <div class="results-head">
+          <h2 id="results-heading" tabindex="-1">Events</h2>
+          <p id="result-count" class="meta" role="status" aria-live="polite">Loading events...</p>
+        </div>
         <div id="error" role="alert"></div>
         <ul id="results" class="cards" aria-busy="true"></ul>
       </section>
     </main>
+    <footer class="site-footer">
+      <p><strong>Gatepass</strong>: events, tickets and door check-in.</p>
+      <p>Payments on this site are simulated. No real money moves.</p>
+    </footer>
   </body>
 </html>

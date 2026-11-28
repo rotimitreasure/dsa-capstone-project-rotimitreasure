@@ -3,71 +3,102 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Log in - Event Ticketing</title>
+    <meta name="theme-color" content="#15112b" />
+    <meta name="description" content="Log in or create your Gatepass account." />
+    <title>Log in or sign up - Gatepass</title>
+    <link rel="icon" href="img/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="css/styles.css" />
     <script type="module" src="js/pages/login.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to the content</a>
     <header class="site-header">
-      <a class="brand" href="index.html">Event Ticketing</a>
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>Gatepass</a>
       <nav id="site-nav" class="site-nav" aria-label="Main"></nav>
     </header>
 
-    <main id="main">
-      <h1>Log in or sign up</h1>
+    <main id="main" class="auth-main">
       <noscript><p class="notice">This site needs JavaScript.</p></noscript>
-
-      <div id="already" hidden>
-        <p id="already-text"></p>
-        <p><a id="continue-link" href="index.html">Continue</a></p>
-      </div>
-
-      <div id="forms" class="two-forms">
-        <section aria-labelledby="login-heading">
-          <h2 id="login-heading">Log in</h2>
-          <form id="login-form" novalidate>
-            <div class="field">
-              <label for="login-email">Email</label>
-              <input id="login-email" type="email" autocomplete="email" aria-describedby="login-email-error" />
-              <p id="login-email-error" class="field-error"></p>
-            </div>
-            <div class="field">
-              <label for="login-password">Password</label>
-              <input id="login-password" type="password" autocomplete="current-password" aria-describedby="login-password-error" />
-              <p id="login-password-error" class="field-error"></p>
-            </div>
-            <p id="login-error" class="form-error" role="alert"></p>
-            <button id="login-button" type="submit">Log in</button>
-          </form>
+      <div class="auth">
+        <section class="auth-art" aria-label="Welcome">
+          <h1>Your tickets, all in one place</h1>
+          <p>Book in seconds, get a QR code for the door, and get your money back by a clear policy if plans change.</p>
+          <div id="art-ticket" class="art-ticket" aria-hidden="true"></div>
         </section>
+        <section class="auth-panel" aria-label="Account">
+          <div class="auth-card">
+            <div id="already" class="already" hidden>
+              <h2>You're in</h2>
+              <p id="already-text"></p>
+              <p><a id="continue-link" class="button" href="index.html">Continue</a></p>
+            </div>
+            <div id="forms">
+              <div class="tabs" role="tablist" aria-label="Log in or sign up">
+                <button id="tab-login" type="button" role="tab" aria-selected="true" aria-controls="panel-login">Log in</button>
+                <button id="tab-signup" type="button" role="tab" aria-selected="false" aria-controls="panel-signup" tabindex="-1">Create account</button>
+              </div>
 
-        <section aria-labelledby="signup-heading">
-          <h2 id="signup-heading">Create an account</h2>
-          <form id="signup-form" novalidate>
-            <div class="field">
-              <label for="signup-email">Email</label>
-              <input id="signup-email" type="email" autocomplete="email" aria-describedby="signup-email-error" />
-              <p id="signup-email-error" class="field-error"></p>
+              <div id="panel-login" role="tabpanel" aria-labelledby="tab-login">
+                <h2 id="login-heading">Welcome back</h2>
+                <p class="hint">Log in to see your tickets.</p>
+                <form id="login-form" novalidate>
+                  <div class="field">
+                    <label for="login-email">Email</label>
+                    <input id="login-email" type="email" autocomplete="email" aria-describedby="login-email-error" />
+                    <p id="login-email-error" class="field-error"></p>
+                  </div>
+                  <div class="field">
+                    <label for="login-password">Password</label>
+                    <div class="pw-wrap">
+                      <input id="login-password" type="password" autocomplete="current-password" aria-describedby="login-password-error" />
+                      <button type="button" class="pw-toggle" data-target="login-password" aria-pressed="false">Show</button>
+                    </div>
+                    <p id="login-password-error" class="field-error"></p>
+                  </div>
+                  <p id="login-error" class="form-error" role="alert"></p>
+                  <button id="login-button" type="submit">Log in</button>
+                </form>
+              </div>
+
+              <div id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" hidden>
+                <h2 id="signup-heading">Create your account</h2>
+                <p class="hint">It takes less than a minute.</p>
+                <form id="signup-form" novalidate>
+                  <fieldset class="roles">
+                    <legend>I want to</legend>
+                    <input id="role-attendee" type="radio" name="signup-role" value="attendee" checked />
+                    <label for="role-attendee" class="role-card">Buy tickets<small>Browse events, book and get QR tickets</small></label>
+                    <input id="role-organizer" type="radio" name="signup-role" value="organizer" />
+                    <label for="role-organizer" class="role-card">Sell tickets<small>Create events and see your bookings</small></label>
+                    <input id="role-staff" type="radio" name="signup-role" value="staff" />
+                    <label for="role-staff" class="role-card">Check people in at the door<small>Scan tickets for events you are assigned to</small></label>
+                  </fieldset>
+                  <div class="field">
+                    <label for="signup-email">Email</label>
+                    <input id="signup-email" type="email" autocomplete="email" aria-describedby="signup-email-error" />
+                    <p id="signup-email-error" class="field-error"></p>
+                  </div>
+                  <div class="field">
+                    <label for="signup-password">Password</label>
+                    <div class="pw-wrap">
+                      <input id="signup-password" type="password" autocomplete="new-password" aria-describedby="signup-password-hint signup-password-error" />
+                      <button type="button" class="pw-toggle" data-target="signup-password" aria-pressed="false">Show</button>
+                    </div>
+                    <p id="signup-password-hint" class="hint">At least 8 characters.</p>
+                    <p id="signup-password-error" class="field-error"></p>
+                  </div>
+                  <p id="signup-error" class="form-error" role="alert"></p>
+                  <button id="signup-button" type="submit">Create account</button>
+                </form>
+              </div>
             </div>
-            <div class="field">
-              <label for="signup-password">Password</label>
-              <input id="signup-password" type="password" autocomplete="new-password" aria-describedby="signup-password-hint signup-password-error" />
-              <p id="signup-password-hint" class="hint">At least 8 characters.</p>
-              <p id="signup-password-error" class="field-error"></p>
-            </div>
-            <div class="field">
-              <label for="signup-role">I want to</label>
-              <select id="signup-role">
-                <option value="attendee">Buy tickets</option>
-                <option value="organizer">Sell tickets (organizer)</option>
-              </select>
-            </div>
-            <p id="signup-error" class="form-error" role="alert"></p>
-            <button id="signup-button" type="submit">Create account</button>
-          </form>
+          </div>
         </section>
       </div>
     </main>
+    <footer class="site-footer">
+      <p><strong>Gatepass</strong>: events, tickets and door check-in.</p>
+      <p>Payments on this site are simulated. No real money moves.</p>
+    </footer>
   </body>
 </html>

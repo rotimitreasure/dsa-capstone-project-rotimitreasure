@@ -228,3 +228,65 @@ I gave Claude the Build 7 document and my current code, and asked for: password 
 ### Verification
 
 All 342 automated tests passed (246 from earlier builds and 96 new). The tests cover the password and token code (including `alg: none`, edited roles and expired tokens), every protected route with no token and with bad tokens, wrong roles, one attendee trying to read another's booking, the database upgrade, the website's api client against the real server, and the website files. I ran 61 checks in a real browser (organizer, two attendees, tampered and expired tokens, open redirects, the Content-Security-Policy, a dropped connection, labels and tap sizes at 320 px). I broke the code on purpose in 20 places and the tests failed each time. I also ran every `curl` command in `docs/api-examples.md` against a live server.
+
+## Build 8 - Refunds, expiring bookings and the waitlist
+
+### Prompt 1: Build 8 prompt (docs/build-8.md)
+
+I gave Claude my Build 7 project, the project PDF and the Build 8 document, and asked it to finish the second and third hard problems: a refund policy based on how close the event is, unpaid bookings that expire and release their seats, and a waitlist that offers a freed seat to the person who has waited longest for a limited time. I asked for tests for every rule and for the existing tests to keep passing.
+
+### What Claude Returned
+
+`src/refundPolicy.js` (a pure function), `src/lib/clock.js` (a clock the tests can control), new columns and tables in the schema (`expires_at`, `refund_kobo`, `waitlist_entries`), new methods in the SQLite repository, `src/services/waitlistService.js`, `src/jobs/maintenance.js`, new routes (refund preview, waitlist) and `src/build8_test.js`.
+
+### Problems Found During Review
+
+- Two old tests from Build 7 said that a paid booking can never be cancelled. Build 8 changes that rule on purpose, so I updated those two tests instead of bending the new code to fit them.
+- My test events used the fixed date 5 December 2026. The refund rules depend on how far away the event is, so those tests would have started failing on their own after that date. The test event date is now "30 days from now".
+- A bug the new tests found: the seat audit counted REFUNDED bookings as if they still held seats, so the numbers did not add up after a refund. I fixed the audit in both repositories.
+- An existing test required both repositories to have exactly the same methods. The refund, waitlist and expiry rules need atomic SQL, so they exist only in the SQLite repository (the one the real server uses). I changed the test on purpose to say "SQLite must have every method that memory has", and wrote that reason in the test.
+- If the booking could not be marked paid after the card was charged (for example the hold ran out in that moment), the money would have been taken for nothing. The service now refunds the charge straight away in that case.
+- A waitlist offer must HOLD the seat, or a stranger could buy it before the person answers. A held seat is counted as sold, and it is released in the same transaction that offers it to the next person, so there is no gap.
+- Rules that were unclear, so I decided: exactly 7 days before is 100% and exactly 2 days is 50% (the better tier wins a tie); refunds are rounded down; a person joins the waitlist for one ticket at a time; the line is strictly first come, first served; a cancelled paid ticket with nothing refunded becomes CANCELLED, one with money back becomes REFUNDED.
+- Known limitation, left on purpose: the refund is saved in our database first and the gateway is called after. A real payment provider needs a retry queue for the rare case where the payout fails.
+
+### Changes Made
+
+- Added the refund policy, the clock, the expiry job (`runMaintenance`, run every 15 seconds by the server), the waitlist and the new endpoints.
+- Cancelling a paid booking now refunds by the policy and releases the seats once, even if two cancels arrive together.
+
+### Verification
+
+34 new tests: the refund boundaries (exactly 7 days, 6 days 23 hours, exactly 2 days, 1 day 23 hours, event started), cancelling twice, two cancels at the same moment, an expired booking cannot be paid (with and without the job), a paid booking never expires, three people in line and a seat freed (the first one is offered it and a stranger cannot take it), an unanswered offer passing to the next person, accepting too late, and the seat numbers adding up after many cancels. The whole suite passed.
+
+
+## Build 9 - QR check-in, security and a new look
+
+### Prompt 1: Build 9 prompt (docs/build-9.md)
+
+I gave Claude the Build 9 document and asked for: a signed QR code on every paid booking, a check-in page for staff that rejects forged, repeated and cancelled codes, security headers, rate limiting, automatic tests on GitHub, a security checklist and an `.env.example`. I also asked for a better-looking, more responsive website with an easier login page, without removing any required feature.
+
+### What Claude Returned
+
+`src/lib/ticketToken.js`, `src/services/checkinService.js`, `POST /api/checkin`, `src/http/securityHeaders.js`, `src/lib/rateLimit.js`, `public/js/qr.js`, `public/checkin.html`, `.github/workflows/ci.yml`, `docs/security-checklist.md`, `.env.example`, a new stylesheet and redesigned pages, plus `src/build9_test.js`, `src/qr_test.js` and the other test files.
+
+### Problems Found During Review
+
+- The Build 9 prompt says the QR encoder `public/js/qr.js` is provided, but it was not in the repository. Claude wrote its own small encoder. I did not trust it, so it was checked by decoding the pictures it makes with an independent QR reader (OpenCV): 11 different texts, including a real 71 character ticket code, all decoded exactly. A test now keeps the picture of that ticket code so a change to the encoder is noticed.
+- Claude replaced my `scripts/seed.js` with its own demo script by mistake. I noticed it by comparing against my original, restored my file exactly, and the new script has its own name (`npm run seed:demo`).
+- A code comment written at the end of a line in `checkout.js` hid the rest of that line, which broke the checkout object. I found it by reading the diff. It was fixed and the comment moved to its own line.
+- The countdown on My tickets could reload the page again and again when it reached zero, because a booking that has just run out is still listed for a moment. I added a short delay before the page looks again.
+- The security policy only allows files from our own server, so a font from Google would be blocked. The font (DM Sans) is stored inside the project instead.
+- I ran the whole story in a real browser at phone size: book, pay and get a QR code, cancel and see the refund, join the waitlist and take an offer, check in at the door, scan again and be refused, scan a made-up code and be refused. No page errors appeared.
+- Rules that were unclear, so I decided: an organizer chooses which staff members may scan for each event (a staff member not assigned gets FORBIDDEN); in production the server refuses to start unless both secrets are set and they are different; the strict transport header is sent only when the site runs behind a proxy such as Render; the QR code holds only the booking reference and the time it was made.
+- Known limitations, left on purpose: the rate limiter lives in the memory of one server; anyone can sign up as staff (a real site would let only an admin do that); on Render's free plan the database is wiped when the site restarts, so the site adds the demo data again by itself when it finds the database empty (`AUTO_SEED`).
+
+### Changes Made
+
+- Every paid booking now shows a signed QR code. Staff scan it at `checkin.html`, by camera where the browser supports it or by typing the code.
+- Added headers, rate limits for login, sign-up and check-in, the GitHub workflow, the checklist and the hosting guide for Render.
+- Redesigned the site and the login page (one card with two tabs), with a smooth but small amount of animation that turns off for people who prefer less motion.
+
+### Verification
+
+37 new tests: a forged code, an edited code, a code signed with another secret, a duplicate scan that shows the first time, a cancelled booking's code, a wrong role, a staff member not assigned to the event, two staff scanning at the same moment (exactly one admitted), the rate limit answering 429 with a wait time, the headers on every answer, and the QR encoder. All 413 tests pass.

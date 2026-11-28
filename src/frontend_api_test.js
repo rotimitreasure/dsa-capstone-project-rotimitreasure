@@ -111,7 +111,8 @@ test("an attendee can book, fail to pay, pay, list their bookings, and cancel", 
   assert.equal(mine[0].eventTitle, "Lagos Tech Meetup");
   assert.equal((await api.getBooking(booking.reference)).booking.status, "PAID");
   assert.equal((await api.cancelBooking(second.reference)).booking.status, "CANCELLED");
-  assert.equal((await failure(api.cancelBooking(booking.reference))).code, "INVALID_STATE");
+  assert.equal((await api.cancelBooking(booking.reference)).booking.status, "REFUNDED"); // Build 8: paid bookings are refunded
+  assert.equal((await failure(api.cancelBooking(booking.reference))).code, "ALREADY_CANCELLED");
 });
 
 test("another person's booking is FORBIDDEN through the client too", async () => {

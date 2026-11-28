@@ -25,9 +25,10 @@ function parseSearchQuery(query) {
   return { criteria, sortBy: get("sortBy") ?? "date" };
 }
 
-function registerRoutes(router, { eventService, bookingService, guards }) {
+function registerRoutes(router, { eventService, bookingService, waitlistService, checkinService, guards, limiter }) {
   const anyUser = (headers) => guards.authenticate(headers);
   const organizer = (headers) => guards.requireRole(guards.authenticate(headers), "organizer");
+  const staff = (headers) => guards.requireRole(guards.authenticate(headers), "staff");
 
   // ---- events: anyone may look ----
   router.get("/api/events", async ({ query }) => {
@@ -67,6 +68,22 @@ function registerRoutes(router, { eventService, bookingService, guards }) {
     body: { event: await eventService.unpublishEvent(organizer(headers).id, params.id) },
   }));
 
+  // The organizer sees the bookings of their OWN events, and chooses their door staff.
+  router.get("/api/organizer/events/:id/bookings", async ({ params, headers }) => ({
+    status: 200,
+    body: await eventService.listEventBookings(organizer(headers).id, params.id),
+  }));
+
+  router.get("/api/events/:id/staff", async ({ params, headers }) => ({
+    status: 200,
+    body: await eventService.listStaff(organizer(headers).id, params.id),
+  }));
+
+  router.post("/api/events/:id/staff", async ({ params, headers, body }) => ({
+    status: 201,
+    body: await eventService.assignStaff(organizer(headers).id, params.id, body),
+  }));
+
   // ---- bookings: any logged-in person, and only their OWN ----
   router.post("/api/bookings", async ({ headers, body }) => ({
     status: 201,
@@ -88,10 +105,53 @@ function registerRoutes(router, { eventService, bookingService, guards }) {
     body: { booking: await bookingService.payBooking(anyUser(headers).id, params.reference, body) },
   }));
 
+  // What cancelling would give back. The screen shows it BEFORE the person confirms.
+  router.get("/api/bookings/:reference/refund-preview", async ({ params, headers }) => ({
+    status: 200,
+    body: { refund: await bookingService.refundPreview(anyUser(headers).id, params.reference) },
+  }));
+
   router.post("/api/bookings/:reference/cancel", async ({ params, headers }) => ({
     status: 200,
     body: { booking: await bookingService.cancelBooking(anyUser(headers).id, params.reference) },
   }));
+
+  // ---- the waitlist ----
+  if (waitlistService) {
+    router.get("/api/waitlist", async ({ headers }) => ({
+      status: 200,
+      body: { entries: await waitlistService.listMine(anyUser(headers).id) },
+    }));
+
+    router.post("/api/waitlist", async ({ headers, body }) => ({
+      status: 201,
+      body: { entry: await waitlistService.join(anyUser(headers).id, body) },
+    }));
+
+    router.post("/api/waitlist/:id/accept", async ({ params, headers }) => ({
+      status: 200,
+      body: { booking: await waitlistService.accept(anyUser(headers).id, params.id) },
+    }));
+
+    router.post("/api/waitlist/:id/leave", async ({ params, headers }) => ({
+      status: 200,
+      body: { entry: await waitlistService.leave(anyUser(headers).id, params.id) },
+    }));
+  }
+
+  // ---- the door: staff only ----
+  if (checkinService) {
+    router.get("/api/staff/events", async ({ headers }) => ({
+      status: 200,
+      body: { events: await eventService.listStaffEvents(staff(headers).id) },
+    }));
+
+    router.post("/api/checkin", async ({ headers, body, ip }) => {
+      const user = staff(headers); // wrong role -> FORBIDDEN before anything else
+      limiter?.checkin.hit(`checkin:${ip}`);
+      return { status: 200, body: await checkinService.scan(user, body) };
+    });
+  }
 }
 
 module.exports = { registerRoutes, parseSearchQuery };

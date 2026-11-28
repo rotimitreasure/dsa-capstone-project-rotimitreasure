@@ -84,7 +84,7 @@ class MemoryRepository {
     for (const event of this.events.values()) {
       const tier = event.ticketTiers.get(tierId);
       if (!tier) continue;
-      const live = [...event.bookings.values()].filter((b) => b.tierId === tierId && b.status !== "CANCELLED");
+      const live = [...event.bookings.values()].filter((b) => b.tierId === tierId && b.status !== "CANCELLED" && b.status !== "REFUNDED");
       return {
         capacity: tier.capacity,
         soldColumn: tier.sold,
