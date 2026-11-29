@@ -28,7 +28,7 @@ const addBooking = (db, reference, { tier = "t1", event = "e1", quantity = 1, to
 test("the tables exist, and foreign keys are switched ON", () => {
   const db = freshDb();
   const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
-  assert.deepEqual(names, ["bookings", "events", "staff_assignments", "ticket_tiers", "users", "waitlist_entries"]);
+  assert.deepEqual(names, ["bookings", "event_images", "events", "staff_assignments", "staff_requests", "ticket_tiers", "users", "waitlist_entries"]);
   assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
 });
 

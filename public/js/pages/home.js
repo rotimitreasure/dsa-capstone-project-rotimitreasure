@@ -2,7 +2,7 @@
 import { listEvents } from "../api.js";
 import { el, clear } from "../ui.js";
 import { formatPrice, formatDate, describeAvailability, dateParts } from "../format.js";
-import { posterArt } from "../art.js";
+import { posterArt, eventPicture } from "../art.js";
 import { qrSvg } from "../qr.js";
 import { parseMaxPriceNaira } from "../rules.js";
 import { renderNav } from "../nav.js";
@@ -61,7 +61,7 @@ function eventCard(event) {
   const when = dateParts(event.startsAt);
   return el("li", {}, [
     el("article", { class: "card card-link" }, [
-      el("div", { class: "poster" }, [posterArt(event.id)]),
+      el("div", { class: "poster" }, [eventPicture(event)]),
       el("div", { class: "date-chip", "aria-hidden": "true" }, [el("b", { text: when.day }), el("span", { text: when.month })]),
       el("div", { class: "card-body" }, [
         el("h3", {}, [el("a", { href: `event.html?id=${encodeURIComponent(event.id)}`, text: event.title })]),

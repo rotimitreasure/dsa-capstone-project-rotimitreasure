@@ -49,6 +49,13 @@ const ERRORS = {
   NO_OFFER: [409, "There is no offer to accept"],
   WAITLIST_ENTRY_NOT_FOUND: [404, "Waitlist entry not found"],
   REFUND_FAILED: [502, "The refund could not be paid out"],
+  // Build 11
+  ALREADY_ASSIGNED: [409, "You already work this event"],
+  REQUEST_PENDING: [409, "You already asked to work this event: the organizer has not answered yet"],
+  REQUEST_NOT_FOUND: [404, "Request not found"],
+  // Build 10
+  IMAGE_INVALID: [400, "Please choose a JPG, PNG or WebP picture"],
+  IMAGE_TOO_LARGE: [413, "That picture is too big. Please choose a smaller one"],
   // Build 9
   INVALID_TICKET: [400, "This ticket code is not valid"],
   WRONG_EVENT: [409, "This ticket is for a different event"],
@@ -246,6 +253,18 @@ function createApp({
       const body = BODY_METHODS.has(method) ? await readJsonBody(req) : undefined;
       const result = (await match.handler({ params: match.params, query, body, headers: req.headers, ip: clientIp(req) })) || {};
       const status = result.status ?? 200;
+      if (result.raw) { // a file, not JSON (an event's picture)
+        res.writeHead(status, {
+          // Nothing in a picture may ever run as a script or a page.
+          "Content-Security-Policy": "default-src 'none'; sandbox",
+          "Content-Type": result.contentType,
+          "Content-Length": result.raw.length,
+          "Cache-Control": "public, max-age=31536000, immutable", // the ?v= in the address changes with the picture
+          ...(res.baseHeaders ?? BASE_HEADERS),
+        });
+        res.end(isHead ? undefined : result.raw);
+        return;
+      }
       if (status === 204 || result.body === undefined) {
         res.writeHead(status, res.baseHeaders ?? BASE_HEADERS);
         res.end();

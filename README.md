@@ -11,7 +11,7 @@ A website (HTML, CSS, JavaScript), a JavaScript API, and a SQLite database. Paym
 | **Refunds** | 7+ days before: 100% back. 2+ days: 50%. Less: 0%. Started: refused. Seats are released **exactly once**. | `src/refundPolicy.js`, `bookingService.cancelBooking` | `src/refundPolicy_test.js`, `src/build8_test.js` |
 | **Waitlists** | Sold out and a seat frees up: the person who waited longest gets an offer that **holds the seat** for 10 minutes, then it passes to the next person. | `sqlite.js` (`#offerFreeSeats`), `src/jobs/maintenance.js` | `src/build8_test.js` |
 
-Also: unpaid bookings expire after 10 minutes and release their seats (a timer job), every paid ticket gets a **signed QR code**, staff scan at the door (a forged, repeated or cancelled code is rejected, and two simultaneous scans admit exactly one), plus security headers and rate limiting.
+Also: staff can ask to work an event and its organizer approves or declines, organizers can upload their own event pictures, unpaid bookings expire after 10 minutes and release their seats (a timer job), every paid ticket gets a **signed QR code**, staff scan at the door (a forged, repeated or cancelled code is rejected, and two simultaneous scans admit exactly one), plus security headers and rate limiting.
 
 ## Run it
 
@@ -34,7 +34,8 @@ npm run seed:demo      # password for all demo accounts: Demo12345!
 | organizer@demo.com | organizer |
 | attendee@demo.com | attendee (has a paid ticket with QR) |
 | friend@demo.com | attendee (try the waitlist) |
-| staff@demo.com | staff (door of "Lagos Jazz Night") |
+| staff@demo.com | staff (works every demo event) |
+| staff2@demo.com | staff (not assigned: asked to work "Abuja Tech Summit", approve it as the organizer) |
 
 (`npm run seed` is the original sample-data script and fills the database directly. On Render, `AUTO_SEED=true` does the same as `seed:demo` by itself whenever the database is empty.)
 
@@ -46,6 +47,7 @@ Environment variables are listed in `.env.example`. In production (`NODE_ENV=pro
 2. Log in as **attendee@demo.com** > My tickets: the QR code, and "Cancel and get a refund" shows the refund before you confirm.
 3. Log in as **friend@demo.com**, open "Sold Out: Burna Boy Listening Party", join the waitlist. Then, as attendee, cancel that booking: the friend gets an offer under My tickets.
 4. Log in as **staff@demo.com** > Door check-in: paste the attendee's ticket code (or scan with the camera). A second scan says "Already used".
+5. Log in as **staff2@demo.com**: under "Find events to work" ask for another event. Then, as the organizer, open that event under Organizer > Staff requests and approve or decline it.
 
 ## Project map
 
@@ -69,4 +71,4 @@ See `docs/deploy-render.md`. (Vercel cannot run this project: it needs a server 
 
 ## Font and artwork
 
-The font is **DM Sans** (SIL Open Font License, in `public/fonts`). Event pictures are drawn by `public/js/art.js` from the event's id, so each event has its own artwork and no image files are needed. QR codes are drawn by our own encoder, `public/js/qr.js`, and checked against an independent QR reader.
+Organizers can upload a picture for each event (it is shrunk on their phone first). Events without one get artwork drawn by `public/js/art.js` from the event's id. The font is **DM Sans** (SIL Open Font License, in `public/fonts`). QR codes are drawn by our own encoder, `public/js/qr.js`, and checked against an independent QR reader.

@@ -100,10 +100,19 @@ export function createApi({
     joinWaitlist: (tierId) => request("POST", "/api/waitlist", { body: { tierId } }),
     acceptOffer: (entryId) => request("POST", `/api/waitlist/${part(entryId)}/accept`),
     leaveWaitlist: (entryId) => request("POST", `/api/waitlist/${part(entryId)}/leave`),
+    // organizers: the picture of an event (already resized; see image.js)
+    setEventImage: (eventId, { contentType, data }) => request("PUT", `/api/events/${part(eventId)}/image`, { body: { contentType, data } }),
+    removeEventImage: (eventId) => request("DELETE", `/api/events/${part(eventId)}/image`),
     // organizers: bookings of their own events, and door staff
     listEventBookings: (eventId) => request("GET", `/api/organizer/events/${part(eventId)}/bookings`),
     listEventStaff: (eventId) => request("GET", `/api/events/${part(eventId)}/staff`),
     assignStaff: (eventId, email) => request("POST", `/api/events/${part(eventId)}/staff`, { body: { email } }),
+    // staff ask to work an event; the organizer answers
+    listMyStaffRequests: () => request("GET", "/api/staff/requests"),
+    requestToWork: (eventId) => request("POST", "/api/staff/requests", { body: { eventId } }),
+    withdrawStaffRequest: (id) => request("POST", `/api/staff/requests/${part(id)}/withdraw`),
+    listStaffRequests: (eventId) => request("GET", `/api/events/${part(eventId)}/staff-requests`),
+    answerStaffRequest: (eventId, id, decision) => request("POST", `/api/events/${part(eventId)}/staff-requests/${part(id)}/${decision === "approve" ? "approve" : "decline"}`),
     // staff: the door
     listStaffEvents: () => request("GET", "/api/staff/events"),
     checkIn: (eventId, code) => request("POST", "/api/checkin", { body: { eventId, code } }),
@@ -116,5 +125,5 @@ export const {
   signup, login, me, listEvents, getEvent, listMyEvents, createEvent, addTier, publishEvent, unpublishEvent,
   createBooking, listMyBookings, getBooking, pay, cancelBooking, refundPreview,
   listMyWaitlist, joinWaitlist, acceptOffer, leaveWaitlist,
-  listEventBookings, listEventStaff, assignStaff, listStaffEvents, checkIn,
+  setEventImage, removeEventImage, listMyStaffRequests, requestToWork, withdrawStaffRequest, listStaffRequests, answerStaffRequest, listEventBookings, listEventStaff, assignStaff, listStaffEvents, checkIn,
 } = api;

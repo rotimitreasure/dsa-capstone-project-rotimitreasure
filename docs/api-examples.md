@@ -249,3 +249,11 @@ All need `Authorization: Bearer <token>` unless noted. Errors look like `{ "erro
 | `GET` / `POST /api/events/:id/staff` | the event's organizer | List / add door staff (`{ "email": "..." }`, must be a staff account). |
 | `GET /api/staff/events` | staff | The events I am assigned to. |
 | `POST /api/checkin` `{ "eventId": "...", "code": "v1...." }` | staff assigned to that event | Admit one ticket. `INVALID_TICKET`, `WRONG_EVENT`, `TICKET_CANCELLED`, `FORBIDDEN`, or `DUPLICATE_SCAN` (with `details.checkedInAt`). `429 RATE_LIMITED` if too many tries. |
+| `GET /api/events/:id/image` | anyone | The event's picture (JPEG, PNG or WebP). `404` if it has none. The `imageUrl` in an event tells you the address. |
+| `PUT /api/events/:id/image` `{ "contentType": "image/jpeg", "data": "<base64>" }` | the event's organizer | Add or replace the picture. Max 600 KB after decoding. `IMAGE_INVALID` if the file is not really that kind of picture, `IMAGE_TOO_LARGE` (413) if too big. |
+| `DELETE /api/events/:id/image` | the event's organizer | Remove it (the drawn artwork is shown again). |
+| `POST /api/staff/requests` `{ "eventId": "..." }` | staff | Ask to work a published event that has not started. `REQUEST_PENDING` if already waiting, `ALREADY_ASSIGNED` if already working it. A declined person may ask again (the same request goes back to PENDING). |
+| `GET /api/staff/requests` | staff | My requests with their status: `PENDING`, `APPROVED` or `DECLINED`. |
+| `POST /api/staff/requests/:id/withdraw` | the staff member | Take back a request nobody has answered. |
+| `GET /api/events/:id/staff-requests` | the event's organizer | The requests waiting for an answer (an email, not an id). `FORBIDDEN` for anyone else. |
+| `POST /api/events/:id/staff-requests/:requestId/approve` or `/decline` | the event's organizer | Answer a request, once. Approving gives the same access as adding by email. `INVALID_STATE` if already answered. |

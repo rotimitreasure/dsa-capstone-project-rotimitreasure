@@ -32,6 +32,7 @@ class Event {
     this.venue = details.venue || "";
     this.startsAt = details.startsAt || null; // ISO string
     this.organizerId = details.organizerId || null; // who created it (x-user-id until Build 7)
+    this.imageVersion = null; // when the organizer's picture last changed (null = no picture)
     this.status = "DRAFT"; // becomes "PUBLISHED" through EventCatalog.publishEvent
     this.ticketTiers = new Map();
     this.bookings = new Map();

@@ -30,7 +30,13 @@
         <div id="door-error" class="form-error" role="alert"></div>
         <div id="no-events" class="empty-state" hidden>
           <h3>No events yet</h3>
-          <p>An organizer has to assign you to an event first. Give them the email you signed up with.</p>
+          <p>You can only scan tickets for events an organizer has let you work.</p>
+          <ol class="steps">
+            <li>Find an event below and tap <strong>Ask to work this event</strong>.</li>
+            <li>The organizer sees your request and approves it.</li>
+            <li>The event then shows up here. (An organizer can also add you directly with your email: <strong id="my-email"></strong>.)</li>
+          </ol>
+          <p class="hint">Trying the demo? Log in as <strong>staff@demo.com</strong> (password Demo12345!): it is already assigned.</p>
         </div>
         <div id="door-tools">
           <div class="field">
@@ -55,6 +61,13 @@
           </form>
           <div id="camera-box" class="camera-box" hidden><video id="camera-video" playsinline muted></video></div>
         </div>
+        <section id="find-work" aria-labelledby="find-work-heading">
+          <h2 id="find-work-heading">Find events to work</h2>
+          <p class="section-note">Ask to work an event. The organizer decides: you can scan tickets once they approve.</p>
+          <p id="work-message" class="notice good" role="status" aria-live="polite" hidden></p>
+          <p id="work-count" class="meta" role="status" aria-live="polite">Loading events...</p>
+          <ul id="work-list" class="work-list" aria-busy="true"></ul>
+        </section>
       </div>
     </main>
     <footer class="site-footer">

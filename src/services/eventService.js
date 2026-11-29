@@ -16,6 +16,14 @@ function requireObject(input) {
   return input;
 }
 
+// The kinds of picture we accept, and the first bytes each one must start with.
+const MAX_IMAGE_BYTES = 600 * 1024;
+const IMAGE_TYPES = {
+  "image/jpeg": { matches: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  "image/png": { matches: (b) => b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
+  "image/webp": { matches: (b) => b.length > 12 && b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP" },
+};
+
 function createEventService({ repository }) {
   // Find the event, and check the caller is the organizer who created it.
   async function loadOwnedEvent(userId, eventId) {
@@ -92,6 +100,35 @@ function createEventService({ repository }) {
     async listStaffEvents(userId) {
       const events = await repository.listEventsForStaff(userId);
       return events.map(eventView);
+    },
+
+    // Build 10: the organizer chooses (or replaces) the picture of THEIR event.
+    // The browser sends the picture already resized, as { contentType, data (base64) }.
+    async setImage(userId, eventId, input) {
+      const event = await loadOwnedEvent(userId, eventId);
+      const { contentType, data } = requireObject(input);
+      const kind = IMAGE_TYPES[contentType];
+      if (!kind || typeof data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new DomainError("IMAGE_INVALID");
+      const bytes = Buffer.from(data, "base64");
+      if (bytes.length === 0) throw new DomainError("IMAGE_INVALID");
+      if (bytes.length > MAX_IMAGE_BYTES) throw new DomainError("IMAGE_TOO_LARGE");
+      // A file that CLAIMS to be a PNG must start like a PNG. Never trust the label alone.
+      if (!kind.matches(bytes)) throw new DomainError("IMAGE_INVALID");
+      await repository.setEventImage({ eventId: event.id, contentType, data: bytes });
+      return eventView(await repository.getEvent(event.id));
+    },
+
+    async removeImage(userId, eventId) {
+      const event = await loadOwnedEvent(userId, eventId);
+      await repository.removeEventImage(event.id);
+      return eventView(await repository.getEvent(event.id));
+    },
+
+    // The picture itself. Anyone may see it (it is shown on the public event page).
+    async getImage(eventId) {
+      const image = await repository.getEventImage(eventId);
+      if (!image) throw new DomainError("NOT_FOUND");
+      return image;
     },
 
     // The organizer's own events, drafts included, newest first.

@@ -274,7 +274,20 @@ test("seedDemo fills an empty server with events, accounts, a sold-out event and
     const mine = await kit.api("GET", "/api/bookings", { token: attendee.json.token });
     assert.ok(mine.json.bookings.some((b) => b.status === "PAID" && b.ticketCode), "a paid ticket with a QR code");
     const door = await kit.api("POST", "/api/auth/login", { body: { email: "staff@demo.com", password: "Demo12345!" } });
-    assert.equal((await kit.api("GET", "/api/staff/events", { token: door.json.token })).json.events.length, 1);
+    assert.equal((await kit.api("GET", "/api/staff/events", { token: door.json.token })).json.events.length, 7, "staff works every demo event");
+
+    // Running the seed again REPAIRS a lost assignment (the cause of an empty door page on a live site).
+    kit.repository.db.prepare("DELETE FROM staff_assignments").run();
+    assert.equal((await kit.api("GET", "/api/staff/events", { token: door.json.token })).json.events.length, 0);
+    await seedDemo(kit.base(), () => {});
+    assert.equal((await kit.api("GET", "/api/staff/events", { token: door.json.token })).json.events.length, 7);
+    assert.equal((await kit.api("GET", "/api/events")).json.events.length, 7, "no events were duplicated");
+
+    // staff2 has ONE waiting request, even after running the seed twice.
+    const helper = await kit.api("POST", "/api/auth/login", { body: { email: "staff2@demo.com", password: "Demo12345!" } });
+    const requests = (await kit.api("GET", "/api/staff/requests", { token: helper.json.token })).json.requests;
+    assert.deepEqual(requests.map((r) => [r.eventTitle, r.status]), [["Abuja Tech Summit 2026", "PENDING"]]);
+    assert.equal((await kit.api("GET", "/api/staff/events", { token: helper.json.token })).json.events.length, 0);
   });
 });
 

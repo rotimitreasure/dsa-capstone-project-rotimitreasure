@@ -17,6 +17,7 @@ const { createBookingService } = require("./services/bookingService");
 const { createAuthService } = require("./services/authService");
 const { createWaitlistService } = require("./services/waitlistService");
 const { createCheckinService } = require("./services/checkinService");
+const { createStaffRequestService } = require("./services/staffRequestService");
 const { createRateLimiter } = require("./lib/rateLimit");
 const { createClock } = require("./lib/clock");
 const { startMaintenance } = require("./jobs/maintenance");
@@ -52,6 +53,7 @@ const eventService = createEventService({ repository });
 const bookingService = createBookingService({ repository, paymentGateway, clock, holdSeconds: config.holdSeconds, ticketSecret });
 const waitlistService = createWaitlistService({ repository, bookingService, clock, holdSeconds: config.holdSeconds });
 const checkinService = createCheckinService({ repository, ticketSecret, clock });
+const staffRequestService = createStaffRequestService({ repository });
 // Login, sign-up and door scans are limited per address.
 const limiter = {
   login: createRateLimiter({ max: 10, windowMs: 60_000 }),
@@ -63,7 +65,7 @@ const guards = createGuards({ secret });
 
 const router = createRouter();
 registerAuthRoutes(router, { authService, guards, limiter });
-registerRoutes(router, { eventService, bookingService, waitlistService, checkinService, guards, limiter });
+registerRoutes(router, { eventService, bookingService, waitlistService, checkinService, staffRequestService, guards, limiter });
 
 const server = createApp({ router, publicDir: config.publicDir, trustProxy: config.trustProxy });
 // On a host whose disk is wiped on restart (Render's free plan), put the demo data back by itself.
