@@ -31,3 +31,15 @@ The free plan has **no permanent disk**: the SQLite file is wiped whenever the s
 | staff@demo.com | staff | check in at "Lagos Jazz Night" |
 
 These passwords are public in the repository: use them for demos only.
+
+## Door staff: how an account gets events
+
+A staff account can only scan tickets for events an organizer has let it work (a security rule, not a bug). There are two ways:
+1. **Staff ask.** The staff member opens **Door check-in**, finds the event under **Find events to work** and taps **Ask to work this event**. The organizer opens **Organizer**, then the event, then **Staff requests**, and taps **Approve** (or **Decline**: the staff member can ask again).
+2. **Organizer adds them.** The organizer opens the event, then **Door staff**, types the staff member's email and taps **Assign staff**.
+
+For the demo: `staff@demo.com` works every demo event, and `staff2@demo.com` has a waiting request for "Abuja Tech Summit 2026" for you to approve. If something looks wrong, run `node scripts/seed-demo.js https://YOUR-ADDRESS.onrender.com` once: it repairs the assignments without duplicating anything.
+
+## Event pictures
+
+Organizers can add, replace or remove the picture of an event (when creating it, or under the event in **Organizer**). The photo is shrunk on the phone before it is sent (about 100 to 200 KB) and stored in the database. Without a picture, the site draws artwork for the event. On Render's free plan pictures are lost on a wipe, like all other data created on the site.

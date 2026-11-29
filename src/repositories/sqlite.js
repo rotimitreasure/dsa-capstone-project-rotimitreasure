@@ -375,10 +375,101 @@ class SqliteRepository {
     return { event, booking: event.bookings.get(reference) };
   }
 
+  // ---- Build 10: event pictures -------------------------------------------------------------
+
+  // One picture per event: a new one replaces the old one.
+  async setEventImage({ eventId, contentType, data }) {
+    this.db.prepare(
+      `INSERT INTO event_images (event_id, content_type, data, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (event_id) DO UPDATE SET content_type = excluded.content_type, data = excluded.data, updated_at = excluded.updated_at`
+    ).run(eventId, contentType, data, this.clock.now().toISOString());
+  }
+
+  // -> { contentType, data (a Buffer), updatedAt }, or null when the event has no picture.
+  async getEventImage(eventId) {
+    if (typeof eventId !== "string") return null;
+    const row = this.db.prepare("SELECT content_type, data, updated_at FROM event_images WHERE event_id = ?").get(eventId);
+    return row ? { contentType: row.content_type, data: Buffer.from(row.data), updatedAt: row.updated_at } : null;
+  }
+
+  async removeEventImage(eventId) {
+    this.db.prepare("DELETE FROM event_images WHERE event_id = ?").run(eventId);
+  }
+
   // ---- Build 9: staff and check-in -----------------------------------------------------
 
   async assignStaff(eventId, staffUserId) {
     this.db.prepare("INSERT OR IGNORE INTO staff_assignments (event_id, user_id) VALUES (?, ?)").run(eventId, staffUserId);
+    // If that person had asked to work this event, the question is answered: yes.
+    this.db.prepare(
+      "UPDATE staff_requests SET status = 'APPROVED', decided_at = ? WHERE event_id = ? AND user_id = ? AND status <> 'APPROVED'"
+    ).run(this.clock.now().toISOString(), eventId, staffUserId);
+  }
+
+  // ---- Build 11: staff ask to work an event ----------------------------------------------------
+
+  // A staff member asks to work a PUBLISHED event that has not started.
+  // A declined person may ask again: the same row goes back to PENDING (no pile-up).
+  async createStaffRequest({ eventId, userId }) {
+    return this.#inTransaction(() => {
+      const event = this.db.prepare("SELECT id, status, starts_at FROM events WHERE id = ?").get(eventId);
+      if (!event || event.status !== "PUBLISHED") throw new DomainError("NOT_FOUND");
+      const now = this.clock.now();
+      if (new Date(event.starts_at) <= now) throw new DomainError("EVENT_STARTED");
+      if (this.db.prepare("SELECT 1 FROM staff_assignments WHERE event_id = ? AND user_id = ?").get(eventId, userId)) {
+        throw new DomainError("ALREADY_ASSIGNED");
+      }
+      const existing = this.db.prepare("SELECT id, status FROM staff_requests WHERE event_id = ? AND user_id = ?").get(eventId, userId);
+      if (existing?.status === "PENDING") throw new DomainError("REQUEST_PENDING");
+      if (existing) {
+        this.db.prepare("UPDATE staff_requests SET status = 'PENDING', created_at = ?, decided_at = NULL WHERE id = ?").run(now.toISOString(), existing.id);
+        return this.#loadStaffRequest(existing.id);
+      }
+      const added = this.db.prepare(
+        "INSERT INTO staff_requests (event_id, user_id, created_at) VALUES (?, ?, ?)"
+      ).run(eventId, userId, now.toISOString());
+      return this.#loadStaffRequest(Number(added.lastInsertRowid));
+    });
+  }
+
+  async listStaffRequestsByUser(userId) {
+    if (typeof userId !== "string") return [];
+    return this.db.prepare("SELECT id FROM staff_requests WHERE user_id = ? ORDER BY id DESC").all(userId)
+      .map((row) => this.#loadStaffRequest(row.id));
+  }
+
+  // The requests an organizer still has to answer, oldest first.
+  async listPendingStaffRequests(eventId) {
+    return this.db.prepare("SELECT id FROM staff_requests WHERE event_id = ? AND status = 'PENDING' ORDER BY id").all(eventId)
+      .map((row) => this.#loadStaffRequest(row.id));
+  }
+
+  // Answer one request. Only a PENDING request can be answered, and only once.
+  // decision: "APPROVED" (the person may now scan for the event) or "DECLINED".
+  async decideStaffRequest({ eventId, requestId, decision }) {
+    if (decision !== "APPROVED" && decision !== "DECLINED") throw new DomainError("VALIDATION");
+    return this.#inTransaction(() => {
+      const row = this.db.prepare("SELECT * FROM staff_requests WHERE id = ? AND event_id = ?").get(requestId, eventId);
+      if (!row) throw new DomainError("REQUEST_NOT_FOUND");
+      const moved = this.db.prepare(
+        "UPDATE staff_requests SET status = ?, decided_at = ? WHERE id = ? AND status = 'PENDING'"
+      ).run(decision, this.clock.now().toISOString(), requestId);
+      if (moved.changes === 0) throw new DomainError("INVALID_STATE"); // answered already
+      if (decision === "APPROVED") {
+        this.db.prepare("INSERT OR IGNORE INTO staff_assignments (event_id, user_id) VALUES (?, ?)").run(eventId, row.user_id);
+      }
+      return this.#loadStaffRequest(requestId);
+    });
+  }
+
+  // The staff member takes back a request nobody has answered yet.
+  async withdrawStaffRequest({ requestId, userId }) {
+    return this.#inTransaction(() => {
+      const row = this.db.prepare("SELECT * FROM staff_requests WHERE id = ? AND user_id = ?").get(requestId, userId);
+      if (!row) throw new DomainError("REQUEST_NOT_FOUND"); // someone else's request looks the same as none
+      if (row.status !== "PENDING") throw new DomainError("INVALID_STATE");
+      this.db.prepare("DELETE FROM staff_requests WHERE id = ?").run(requestId);
+    });
   }
 
   async listStaffForEvent(eventId) {
@@ -485,6 +576,20 @@ class SqliteRepository {
     }
   }
 
+  #loadStaffRequest(requestId) {
+    const row = this.db.prepare(
+      `SELECT r.*, e.title AS event_title, e.city, e.venue, e.starts_at, u.email
+       FROM staff_requests r JOIN events e ON e.id = r.event_id JOIN users u ON u.id = r.user_id
+       WHERE r.id = ?`
+    ).get(requestId);
+    if (!row) return null;
+    return {
+      id: row.id, eventId: row.event_id, eventTitle: row.event_title, city: row.city, venue: row.venue,
+      startsAt: row.starts_at, userId: row.user_id, email: row.email, status: row.status,
+      createdAt: row.created_at, decidedAt: row.decided_at,
+    };
+  }
+
   #loadWaitlistEntry(entryId) {
     const row = this.db.prepare(
       `SELECT w.*, e.title AS event_title, e.city, e.venue, e.starts_at, t.name AS tier_name, t.price_kobo
@@ -523,6 +628,8 @@ class SqliteRepository {
       city: row.city, venue: row.venue, startsAt: row.starts_at, organizerId: row.organizer_id,
     });
     event.status = row.status;
+    // Only WHETHER there is a picture (and when it changed): the bytes stay in the database until asked for.
+    event.imageVersion = this.db.prepare("SELECT updated_at FROM event_images WHERE event_id = ?").get(row.id)?.updated_at ?? null;
     const tiers = this.db.prepare("SELECT * FROM ticket_tiers WHERE event_id = ? ORDER BY rowid").all(row.id);
     for (const tierRow of tiers) event.ticketTiers.set(tierRow.id, rowToTier(tierRow));
     const bookings = this.db.prepare("SELECT * FROM bookings WHERE event_id = ? ORDER BY id").all(row.id);

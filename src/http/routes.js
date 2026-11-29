@@ -25,7 +25,7 @@ function parseSearchQuery(query) {
   return { criteria, sortBy: get("sortBy") ?? "date" };
 }
 
-function registerRoutes(router, { eventService, bookingService, waitlistService, checkinService, guards, limiter }) {
+function registerRoutes(router, { eventService, bookingService, waitlistService, checkinService, staffRequestService, guards, limiter }) {
   const anyUser = (headers) => guards.authenticate(headers);
   const organizer = (headers) => guards.requireRole(guards.authenticate(headers), "organizer");
   const staff = (headers) => guards.requireRole(guards.authenticate(headers), "staff");
@@ -66,6 +66,22 @@ function registerRoutes(router, { eventService, bookingService, waitlistService,
   router.post("/api/events/:id/unpublish", async ({ params, headers }) => ({
     status: 200,
     body: { event: await eventService.unpublishEvent(organizer(headers).id, params.id) },
+  }));
+
+  // The picture of an event: anyone can see it, only the event's organizer can change it.
+  router.get("/api/events/:id/image", async ({ params }) => {
+    const image = await eventService.getImage(params.id);
+    return { status: 200, raw: image.data, contentType: image.contentType };
+  });
+
+  router.put("/api/events/:id/image", async ({ params, headers, body }) => ({
+    status: 200,
+    body: { event: await eventService.setImage(organizer(headers).id, params.id, body) },
+  }));
+
+  router.delete("/api/events/:id/image", async ({ params, headers }) => ({
+    status: 200,
+    body: { event: await eventService.removeImage(organizer(headers).id, params.id) },
   }));
 
   // The organizer sees the bookings of their OWN events, and chooses their door staff.
@@ -136,6 +152,39 @@ function registerRoutes(router, { eventService, bookingService, waitlistService,
     router.post("/api/waitlist/:id/leave", async ({ params, headers }) => ({
       status: 200,
       body: { entry: await waitlistService.leave(anyUser(headers).id, params.id) },
+    }));
+  }
+
+  // ---- staff ask to work an event; the event's organizer answers ----
+  if (staffRequestService) {
+    router.get("/api/staff/requests", async ({ headers }) => ({
+      status: 200,
+      body: { requests: await staffRequestService.listMine(staff(headers).id) },
+    }));
+
+    router.post("/api/staff/requests", async ({ headers, body }) => ({
+      status: 201,
+      body: { request: await staffRequestService.request(staff(headers).id, body) },
+    }));
+
+    router.post("/api/staff/requests/:id/withdraw", async ({ params, headers }) => {
+      await staffRequestService.withdraw(staff(headers).id, params.id);
+      return { status: 200, body: { withdrawn: true } };
+    });
+
+    router.get("/api/events/:id/staff-requests", async ({ params, headers }) => ({
+      status: 200,
+      body: { requests: await staffRequestService.listForEvent(organizer(headers).id, params.id) },
+    }));
+
+    router.post("/api/events/:id/staff-requests/:requestId/approve", async ({ params, headers }) => ({
+      status: 200,
+      body: { request: await staffRequestService.decide(organizer(headers).id, params.id, params.requestId, "APPROVED") },
+    }));
+
+    router.post("/api/events/:id/staff-requests/:requestId/decline", async ({ params, headers }) => ({
+      status: 200,
+      body: { request: await staffRequestService.decide(organizer(headers).id, params.id, params.requestId, "DECLINED") },
     }));
   }
 

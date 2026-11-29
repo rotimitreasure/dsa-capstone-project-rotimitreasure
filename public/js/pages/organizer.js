@@ -1,11 +1,12 @@
 // The organizer's page: create events, add ticket tiers, publish, see bookings, choose door staff.
-import { listMyEvents, createEvent, addTier, publishEvent, unpublishEvent, listEventBookings, listEventStaff, assignStaff, ApiError } from "../api.js";
+import { listMyEvents, createEvent, setEventImage, removeEventImage, addTier, publishEvent, unpublishEvent, listEventBookings, listEventStaff, assignStaff, listStaffRequests, answerStaffRequest, ApiError } from "../api.js";
 import { el, clear, toast } from "../ui.js";
 import { formatPrice, formatDate, describeBookingStatus } from "../format.js";
 import { parseEventForm, parseTierForm } from "../rules.js";
 import { getUser, goToLogin } from "../session.js";
 import { renderNav } from "../nav.js";
-import { posterArt } from "../art.js";
+import { eventPicture } from "../art.js";
+import { prepareImage, previewImage, ImageProblem } from "../image.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,6 +16,8 @@ function problem(error) {
     case "VALIDATION": return "That was not accepted. Please check the details.";
     case "FORBIDDEN": return "Only the organizer who made this event can change it.";
     case "INVALID_STATE": return "That is not possible right now. An event needs at least one ticket tier before it can be published.";
+    case "IMAGE_INVALID": return "That file is not a picture we can use. Please choose a JPG, PNG or WebP photo.";
+    case "IMAGE_TOO_LARGE": return "That picture is too big even after shrinking. Please choose a different one.";
     case "STAFF_NOT_FOUND": return "There is no staff account with that email. They need to sign up first and choose \"Check people in at the door\".";
     case "NETWORK": return error.message;
     default: return "Something went wrong. Please try again.";
@@ -59,6 +62,35 @@ function bookingsTable(bookings) {
   ]);
 }
 
+// Staff who asked to work this event: the organizer approves or declines each one.
+function requestsBlock(event, requests, note) {
+  const row = (request) => {
+    const approve = el("button", { type: "button", class: "small", text: "Approve", "aria-label": `Approve ${request.email} for ${event.title}` });
+    const decline = el("button", { type: "button", class: "secondary small", text: "Decline", "aria-label": `Decline ${request.email} for ${event.title}` });
+    const answer = (decision) => async () => {
+      approve.disabled = decline.disabled = true;
+      try {
+        await answerStaffRequest(event.id, request.id, decision);
+        toast(decision === "approve" ? `${request.email} can now check people in for ${event.title}.` : `Declined ${request.email}.`);
+        await load();
+      } catch (error) {
+        approve.disabled = decline.disabled = false;
+        if (error instanceof ApiError && error.code === "INVALID_STATE") { await load(); return; }
+        handleProblem(error, note);
+      }
+    };
+    approve.addEventListener("click", answer("approve"));
+    decline.addEventListener("click", answer("decline"));
+    return el("li", { class: "work-item" }, [el("strong", { text: request.email }), el("div", { class: "actions" }, [approve, decline])]);
+  };
+  return el("details", { open: requests.length > 0 }, [
+    el("summary", { class: "meta" }, [`Staff requests (${requests.length})`, requests.length ? el("span", { class: "badge badge-few", text: "Needs your answer" }) : null]),
+    requests.length
+      ? el("ul", { class: "plain work-list" }, requests.map(row))
+      : el("p", { class: "hint", text: "No staff are waiting. Staff can ask to work your event from their Door check-in page." }),
+  ]);
+}
+
 function staffBlock(event, staff, rowId, note) {
   const emailId = `${rowId}-staff-email`;
   const errorId = `${rowId}-staff-error`;
@@ -92,8 +124,72 @@ function staffBlock(event, staff, rowId, note) {
   ]);
 }
 
+// Change or remove the picture of one event. The photo is shrunk on the phone first (image.js).
+function imageTools(event, rowId, note) {
+  const inputId = `${rowId}-image`;
+  const errorId = `${rowId}-image-error`;
+  const preview = el("div", { class: "image-preview", hidden: true });
+  const error = el("p", { id: errorId, class: "field-error", role: "alert" });
+  let prepared = null;
+  const save = el("button", { type: "button", class: "secondary", text: event.imageUrl ? "Replace picture" : "Save picture", disabled: true });
+  const input = el("input", { id: inputId, type: "file", accept: "image/jpeg,image/png,image/webp", "aria-describedby": errorId });
+
+  input.addEventListener("change", async () => {
+    error.textContent = "";
+    prepared = null;
+    save.disabled = true;
+    clear(preview);
+    preview.hidden = true;
+    if (!input.files?.length) return;
+    try {
+      prepared = await prepareImage(input.files[0]);
+      clear(preview, [previewImage(prepared, "Preview of the new picture")]);
+      preview.hidden = false;
+      save.disabled = false;
+    } catch (problemFound) {
+      error.textContent = problemFound instanceof ImageProblem ? problemFound.message : "We could not read that picture.";
+    }
+  });
+
+  save.addEventListener("click", async () => {
+    if (!prepared) return;
+    save.disabled = true;
+    save.setAttribute("aria-busy", "true");
+    try {
+      await setEventImage(event.id, prepared);
+      await load(`The picture for ${event.title} was updated.`);
+    } catch (caught) {
+      save.disabled = false;
+      save.removeAttribute("aria-busy");
+      handleProblem(caught, error);
+    }
+  });
+
+  const remove = event.imageUrl
+    ? el("button", { type: "button", class: "danger small", text: "Remove picture", onclick: async (click) => {
+      click.currentTarget.disabled = true;
+      try {
+        await removeEventImage(event.id);
+        await load(`The picture for ${event.title} was removed. The drawn artwork is shown again.`);
+      } catch (caught) {
+        click.currentTarget.disabled = false;
+        handleProblem(caught, note);
+      }
+    } })
+    : null;
+
+  return el("details", { class: "image-tools" }, [
+    el("summary", { class: "meta", text: event.imageUrl ? "Change the event picture" : "Add an event picture" }),
+    el("div", { class: "image-field stack" }, [
+      el("label", { for: inputId, text: "Choose a photo (JPG, PNG or WebP)" }),
+      input, preview, error,
+      el("div", { class: "actions" }, [save, remove]),
+    ]),
+  ]);
+}
+
 function eventArticle(entry, index) {
-  const { event, bookings, summary, staff } = entry;
+  const { event, bookings, summary, staff, requests } = entry;
   const published = event.status === "PUBLISHED";
   const note = el("p", { class: "form-error", role: "alert" });
   const rowId = `tier-${index}`;
@@ -146,7 +242,7 @@ function eventArticle(entry, index) {
   });
 
   return el("li", {}, [el("article", { class: "card organizer-event" }, [
-    el("div", { class: "poster" }, [posterArt(event.id)]),
+    el("div", { class: "poster" }, [eventPicture(event, { alt: `Picture for ${event.title}` })]),
     el("div", { class: "card-body" }, [
       el("div", { class: "tier-head" }, [
         el("h3", {}, [published ? el("a", { href: `event.html?id=${encodeURIComponent(event.id)}`, text: event.title }) : event.title]),
@@ -159,6 +255,8 @@ function eventArticle(entry, index) {
         : el("ul", { class: "plain" }, event.tiers.map(tierRow)),
       el("p", { class: "meta", text: `${summary.ticketsSold} tickets sold - ${formatPrice(summary.revenueKobo)} - ${summary.checkedIn} checked in${summary.waitlist ? ` - ${summary.waitlist} on the waitlist` : ""}` }),
       el("details", {}, [el("summary", { class: "meta", text: `Bookings (${bookings.length})` }), bookingsTable(bookings)]),
+      imageTools(event, rowId, note),
+      requestsBlock(event, requests, note),
       staffBlock(event, staff, rowId, note),
       tierForm,
       el("div", { class: "actions" }, [toggle]),
@@ -175,7 +273,8 @@ function drawStats(entries) {
     stat(String(entries.filter((entry) => entry.event.status === "PUBLISHED").length), "Published"),
     stat(String(sum((entry) => entry.summary.ticketsSold)), "Tickets sold"),
     stat(formatPrice(sum((entry) => entry.summary.revenueKobo)), "Sales"),
-  ]);
+    sum((entry) => entry.requests.length) > 0 ? stat(String(sum((entry) => entry.requests.length)), "Staff requests waiting") : null,
+  ].filter(Boolean));
 }
 
 async function load(message = "") {
@@ -185,8 +284,8 @@ async function load(message = "") {
     const { events } = await listMyEvents();
     // The bookings and door staff of each event (the server only shows an organizer their own).
     const entries = await Promise.all(events.map(async (event) => {
-      const [{ bookings, summary }, { staff }] = await Promise.all([listEventBookings(event.id), listEventStaff(event.id)]);
-      return { event, bookings, summary, staff };
+      const [{ bookings, summary }, { staff }, { requests }] = await Promise.all([listEventBookings(event.id), listEventStaff(event.id), listStaffRequests(event.id)]);
+      return { event, bookings, summary, staff, requests };
     }));
     drawStats(entries);
     clear($("events"), entries.map(eventArticle));
@@ -199,6 +298,24 @@ async function load(message = "") {
 }
 
 // ---- the form that creates an event -------------------------------------------------------------------------
+let newPicture = null; // the picture chosen in the create form, already shrunk
+
+$("event-image").addEventListener("change", async () => {
+  newPicture = null;
+  $("event-image-error").textContent = "";
+  clear($("event-image-preview"));
+  $("event-image-preview").hidden = true;
+  const file = $("event-image").files?.[0];
+  if (!file) return;
+  try {
+    newPicture = await prepareImage(file);
+    clear($("event-image-preview"), [previewImage(newPicture, "Preview of the event picture")]);
+    $("event-image-preview").hidden = false;
+  } catch (problemFound) {
+    $("event-image-error").textContent = problemFound instanceof ImageProblem ? problemFound.message : "We could not read that picture.";
+  }
+});
+
 $("event-form").addEventListener("submit", async (submit) => {
   submit.preventDefault();
   $("create-error").textContent = "";
@@ -214,10 +331,17 @@ $("event-form").addEventListener("submit", async (submit) => {
   const button = $("create-button");
   button.disabled = true;
   try {
-    await createEvent(value);
+    const { event: created } = await createEvent(value);
+    let pictureNote = "";
+    if (newPicture) {
+      try { await setEventImage(created.id, newPicture); } catch { pictureNote = " The picture could not be saved: add it again under the event."; }
+    }
     $("event-form").reset();
+    newPicture = null;
+    clear($("event-image-preview"));
+    $("event-image-preview").hidden = true;
     $("create-panel").open = false;
-    await load(`"${value.title}" was created as a draft. Add a ticket tier, then publish it.`);
+    await load(`"${value.title}" was created as a draft. Add a ticket tier, then publish it.${pictureNote}`);
   } catch (error) {
     handleProblem(error, $("create-error"));
   } finally {

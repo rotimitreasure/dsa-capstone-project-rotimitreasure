@@ -43,6 +43,7 @@ async function seedDemo(base, log = console.log) {
   const staff = await account(base, "staff@demo.com", "staff");
   const attendee = await account(base, "attendee@demo.com", "attendee");
   await account(base, "friend@demo.com", "attendee");
+  const helper = await account(base, "staff2@demo.com", "staff"); // NOT assigned: asks to work an event instead
 
   const existing = (await call(base, "GET", "/api/organizer/events", { token: organizer.token })).json.events.map((e) => e.title);
   const ids = {};
@@ -68,16 +69,28 @@ async function seedDemo(base, log = console.log) {
   }
   const first = ids["Lagos Jazz Night"];
   if (first) {
-    await call(base, "POST", `/api/events/${first.id}/staff`, { token: organizer.token, body: { email: "staff@demo.com" } });
     const booked = await call(base, "POST", "/api/bookings", { token: attendee.token, body: { eventId: first.id, tierId: first.tiers[0], quantity: 2 } });
     if (booked.status === 201) await call(base, "POST", `/api/bookings/${booked.json.booking.reference}/pay`, { token: attendee.token, body: { paymentToken: "tok_success" } });
   }
+
+  // staff@demo.com works the door of EVERY demo event. This runs even when the events already existed,
+  // so running the seed again repairs a missing assignment. (Assigning twice changes nothing.)
+  const mine = (await call(base, "GET", "/api/organizer/events", { token: organizer.token })).json.events;
+  for (const event of mine) {
+    await call(base, "POST", `/api/events/${event.id}/staff`, { token: organizer.token, body: { email: "staff@demo.com" } });
+  }
+
+  // staff2 asks to work "Abuja Tech Summit 2026", so the organizer has a request to approve in a demo.
+  // (If it was already asked or answered, the server says so and nothing changes.)
+  const abuja = mine.find((event) => event.title === "Abuja Tech Summit 2026");
+  if (abuja) await call(base, "POST", "/api/staff/requests", { token: helper.token, body: { eventId: abuja.id } });
 
   log("Demo data is ready. Log in with password " + PASSWORD);
   log("  organizer@demo.com   (creates events, sees bookings)");
   log("  attendee@demo.com    (books tickets, has a paid ticket)");
   log("  friend@demo.com      (a second attendee: try the waitlist)");
-  log("  staff@demo.com       (door check-in for Lagos Jazz Night)");
+  log("  staff@demo.com       (door check-in for all the demo events)");
+  log("  staff2@demo.com      (asked to work Abuja Tech Summit: approve it as the organizer)");
 }
 
 module.exports = { seedDemo };

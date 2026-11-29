@@ -22,6 +22,7 @@ const { createBookingService } = require("../services/bookingService");
 const { createAuthService } = require("../services/authService");
 const { createWaitlistService } = require("../services/waitlistService");
 const { createCheckinService } = require("../services/checkinService");
+const { createStaffRequestService } = require("../services/staffRequestService");
 const { createFakeClock } = require("../lib/clock");
 const { createRateLimiter } = require("../lib/rateLimit");
 const { runMaintenance } = require("../jobs/maintenance");
@@ -42,10 +43,11 @@ function startFullServer({ holdSeconds = 600, offerSeconds = 600, limiter, start
   const bookingService = createBookingService({ repository, paymentGateway: gateway, clock, holdSeconds, ticketSecret: TICKET_SECRET });
   const waitlistService = createWaitlistService({ repository, bookingService, clock, holdSeconds });
   const checkinService = createCheckinService({ repository, ticketSecret: TICKET_SECRET, clock });
+  const staffRequestService = createStaffRequestService({ repository });
 
   const router = createRouter();
   registerAuthRoutes(router, { authService, guards, limiter });
-  registerRoutes(router, { eventService, bookingService, waitlistService, checkinService, guards, limiter });
+  registerRoutes(router, { eventService, bookingService, waitlistService, checkinService, staffRequestService, guards, limiter });
   const publicDir = fs.mkdtempSync(path.join(os.tmpdir(), "full-kit-"));
   const server = createApp({ router, publicDir, logger: () => {} });
   let base;

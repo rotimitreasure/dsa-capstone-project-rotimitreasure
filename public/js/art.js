@@ -75,3 +75,18 @@ export function posterArt(seed, { label = "" } = {}) {
   if (label) root.setAttribute("aria-label", label);
   return root;
 }
+
+// The picture for an event: the organizer's own photo when there is one, otherwise the drawn artwork.
+// `alt` is empty for a picture that only decorates a card whose title is already next to it.
+export function eventPicture(event, { alt = "" } = {}) {
+  if (event.imageUrl) {
+    const img = document.createElement("img");
+    img.src = event.imageUrl;
+    img.alt = alt;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.addEventListener("error", () => img.replaceWith(posterArt(event.id, { label: alt }))); // a broken picture falls back to the artwork
+    return img;
+  }
+  return posterArt(event.id, { label: alt });
+}

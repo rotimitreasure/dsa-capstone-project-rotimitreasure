@@ -178,7 +178,8 @@ legend { font-weight: 800; padding: 0 0.35rem; }
 .card h3 a { color: var(--text); text-decoration: none; }
 .card-body { padding: 1rem 1.1rem 1.15rem; }
 .poster { display: block; width: 100%; aspect-ratio: 16 / 10; background: var(--ink-2); overflow: hidden; }
-.poster svg { display: block; width: 100%; height: 100%; }
+.poster svg, .poster img { display: block; width: 100%; height: 100%; }
+.poster img { object-fit: cover; }
 .date-chip { position: absolute; top: 0.75rem; left: 0.75rem; display: grid; place-items: center; min-width: 3.1rem; padding: 0.3rem 0.5rem; background: var(--surface); color: var(--text); border-radius: 12px; line-height: 1.1; box-shadow: var(--shadow); text-align: center; }
 .date-chip b { display: block; font-size: 1.25rem; font-weight: 800; }
 .date-chip span { font-size: 0.72rem; font-weight: 700; color: var(--accent); }
@@ -192,6 +193,8 @@ legend { font-weight: 800; padding: 0 0.35rem; }
 .skeleton { min-height: 17rem; background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
 .empty-state { text-align: center; padding: 3rem 1rem; background: var(--surface); border: 2px dashed var(--border); border-radius: var(--radius); }
 .empty-state h3 { margin-bottom: 0.4rem; }
+.empty-state .steps { text-align: left; max-width: 30rem; margin: 1rem auto; padding-left: 1.25rem; }
+.empty-state .steps li { margin-bottom: 0.5rem; }
 
 /* ---------- event page ---------- */
 .event-hero { position: relative; color: #fff; background: var(--ink); }
@@ -358,6 +361,22 @@ main.auth-main { max-width: none; padding: 0; }
 .camera-box { position: relative; overflow: hidden; border-radius: var(--radius); background: #000; aspect-ratio: 4 / 3; }
 .camera-box video { width: 100%; height: 100%; object-fit: cover; }
 .camera-box::after { content: ""; position: absolute; inset: 18%; border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 18px; pointer-events: none; }
+
+/* ---------- event picture upload ---------- */
+.image-field { display: grid; gap: 0.6rem; }
+.image-field input[type="file"] { width: 100%; min-height: 48px; padding: 0.6rem; font: inherit; background: var(--surface); border: 2px dashed var(--border); border-radius: var(--radius-sm); }
+.image-preview { width: 100%; max-width: 22rem; aspect-ratio: 16 / 10; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); }
+.image-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.image-tools { border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: 0.5rem; }
+
+/* ---------- staff requests ---------- */
+.work-list { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.6rem; }
+.work-item { display: grid; gap: 0.6rem; padding: 0.9rem 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.work-item .meta { margin: 0.1rem 0 0; }
+.work-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.plain .work-item { box-shadow: none; }
+summary .badge { margin-left: 0.6rem; }
+@media (min-width: 40rem) { .work-item { grid-template-columns: 1fr auto; align-items: center; } }
 
 /* ---------- footer ---------- */
 .site-footer { padding: 1.5rem 1rem 2.5rem; color: var(--on-ink-muted); background: var(--ink); text-align: center; font-size: 0.9rem; }

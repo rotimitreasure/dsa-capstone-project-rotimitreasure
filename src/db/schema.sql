@@ -94,3 +94,26 @@ CREATE TABLE IF NOT EXISTS staff_assignments (
 
 CREATE INDEX IF NOT EXISTS idx_bookings_owner ON bookings (owner_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_pending ON bookings (status, expires_at);
+
+-- Build 10: the picture an organizer chose for an event. One row per event, kept apart
+-- from the events table so loading an event never drags a whole image along with it.
+CREATE TABLE IF NOT EXISTS event_images (
+  event_id      TEXT PRIMARY KEY REFERENCES events (id) ON DELETE CASCADE,
+  content_type  TEXT NOT NULL CHECK (content_type IN ('image/jpeg', 'image/png', 'image/webp')),
+  data          BLOB NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+-- Build 11: staff ask to work an event, and the event's organizer approves or declines.
+-- One row per person per event: a declined person who asks again turns the SAME row back
+-- into PENDING, so repeated asking can never pile up. APPROVED also adds a staff_assignments row.
+CREATE TABLE IF NOT EXISTS staff_requests (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id    TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL REFERENCES users (id),
+  status      TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'DECLINED')),
+  created_at  TEXT NOT NULL,
+  decided_at  TEXT,
+  UNIQUE (event_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_staff_requests_event ON staff_requests (event_id, status);

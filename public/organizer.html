@@ -53,6 +53,13 @@
               <input id="event-when" type="datetime-local" aria-describedby="event-when-error" />
               <p id="event-when-error" class="field-error"></p>
             </div>
+            <div class="field wide image-field">
+              <label for="event-image">Event picture (optional)</label>
+              <input id="event-image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="event-image-hint event-image-error" />
+              <p id="event-image-hint" class="hint">A JPG, PNG or WebP photo. It is shrunk on your phone before it is sent. Without one, Gatepass draws artwork for the event.</p>
+              <div id="event-image-preview" class="image-preview" hidden></div>
+              <p id="event-image-error" class="field-error"></p>
+            </div>
             <p id="create-error" class="form-error wide" role="alert"></p>
             <div class="wide"><button id="create-button" type="submit">Create event</button></div>
           </form>

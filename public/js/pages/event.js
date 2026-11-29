@@ -6,7 +6,7 @@ import { checkQuantity, maxQuantity } from "../rules.js";
 import { openCheckout } from "./checkout.js";
 import { renderNav } from "../nav.js";
 import { isLoggedIn, goToLogin } from "../session.js";
-import { posterArt } from "../art.js";
+import { eventPicture } from "../art.js";
 
 const $ = (id) => document.getElementById(id);
 let currentEvent = null;
@@ -68,7 +68,7 @@ async function load(notice) {
 
 function drawHero(event) {
   $("event-hero").hidden = false;
-  clear($("event-poster"), [posterArt(event.id, { label: `Artwork for ${event.title}` })]);
+  clear($("event-poster"), [eventPicture(event, { alt: `Picture for ${event.title}` })]);
   $("event-title-heading").textContent = event.title;
   $("event-when").textContent = formatDate(event.startsAt);
   $("event-where").textContent = `${event.venue || "Venue to be confirmed"}, ${event.city}`;

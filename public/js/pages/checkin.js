@@ -1,6 +1,6 @@
 // The door: staff scan a ticket's QR code (or type the code) and see ADMIT or REJECT in big letters.
-import { listStaffEvents, checkIn, ApiError } from "../api.js";
-import { el, clear } from "../ui.js";
+import { listStaffEvents, checkIn, listEvents, listMyStaffRequests, requestToWork, withdrawStaffRequest, ApiError } from "../api.js";
+import { el, clear, toast } from "../ui.js";
 import { formatTime, formatDate } from "../format.js";
 import { getUser, goToLogin } from "../session.js";
 import { renderNav } from "../nav.js";
@@ -92,6 +92,71 @@ function stopCamera() {
   $("camera-button").textContent = "Scan with camera";
 }
 
+// ---- find events to work: ask, wait for the organizer, or withdraw ---------------------------------------------------
+async function loadWork() {
+  $("work-list").setAttribute("aria-busy", "true");
+  try {
+    const [{ events }, { requests }, mine] = await Promise.all([listEvents({}), listMyStaffRequests(), listStaffEvents()]);
+    const assigned = new Set(mine.events.map((event) => event.id));
+    const byEvent = new Map(requests.map((request) => [request.eventId, request]));
+    const upcoming = events.filter((event) => new Date(event.startsAt) > new Date()); // nobody works an event that has started
+    clear($("work-list"), upcoming.map((event) => workRow(event, assigned.has(event.id), byEvent.get(event.id))));
+    const waiting = requests.filter((request) => request.status === "PENDING").length;
+    $("work-count").textContent = upcoming.length === 0 ? "There are no upcoming events yet." : `${upcoming.length} upcoming event${upcoming.length === 1 ? "" : "s"}${waiting ? `, ${waiting} request${waiting === 1 ? "" : "s"} waiting for an answer` : ""}`;
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "UNAUTHENTICATED") return goToLogin("checkin.html");
+    $("work-count").textContent = error.code === "NETWORK" ? error.message : "We could not load the events. Please try again.";
+  } finally {
+    $("work-list").setAttribute("aria-busy", "false");
+  }
+}
+
+function workRow(event, isAssigned, request) {
+  let state;
+  if (isAssigned) {
+    state = [el("span", { class: "badge badge-ok", text: "You work this event" })];
+  } else if (request?.status === "PENDING") {
+    state = [
+      el("span", { class: "badge badge-few", text: "Waiting for the organizer" }),
+      el("button", { type: "button", class: "secondary small", text: "Withdraw", "aria-label": `Withdraw your request for ${event.title}`, onclick: (click) => act(click.currentTarget, () => withdrawStaffRequest(request.id), "Request withdrawn.") }),
+    ];
+  } else {
+    state = [
+      request?.status === "DECLINED" ? el("span", { class: "badge badge-soldout", text: "Declined" }) : null,
+      el("button", { type: "button", class: "small", text: request?.status === "DECLINED" ? "Ask again" : "Ask to work this event", "aria-label": `Ask to work ${event.title}`, onclick: (click) => act(click.currentTarget, () => requestToWork(event.id), `Asked. The organizer of ${event.title} will see your request.`) }),
+    ];
+  }
+  return el("li", { class: "work-item" }, [
+    el("div", {}, [el("strong", { text: event.title }), el("p", { class: "meta", text: `${formatDate(event.startsAt)} - ${event.venue}, ${event.city}` })]),
+    el("div", { class: "work-state" }, state),
+  ]);
+}
+
+async function act(button, action, success) {
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  try {
+    await action();
+    toast(success);
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "UNAUTHENTICATED") return goToLogin("checkin.html");
+    const text = error instanceof ApiError
+      ? ({ REQUEST_PENDING: "You already asked. The organizer has not answered yet.", ALREADY_ASSIGNED: "You already work this event.", EVENT_STARTED: "That event has already started.", NOT_FOUND: "That event is not available.", NETWORK: error.message }[error.code] ?? "Something went wrong. Please try again.")
+      : "Something went wrong. Please try again.";
+    toast(text, "bad");
+  }
+  await Promise.all([loadWork(), loadAssigned()]); // an answer may have changed what is assigned
+}
+
+async function loadAssigned() {
+  const { events } = await listStaffEvents();
+  $("no-events").hidden = events.length > 0;
+  $("door-tools").hidden = events.length === 0;
+  const keep = $("door-event").value;
+  clear($("door-event"), events.map((event) => el("option", { value: event.id, text: `${event.title} - ${formatDate(event.startsAt)}` })));
+  if (events.some((event) => event.id === keep)) $("door-event").value = keep;
+}
+
 async function init() {
   renderNav();
   const user = getUser();
@@ -99,10 +164,9 @@ async function init() {
   if (user.role !== "staff") { $("not-staff").hidden = false; return; }
   $("door-content").hidden = false;
   try {
-    const { events } = await listStaffEvents();
-    $("no-events").hidden = events.length > 0;
-    $("door-tools").hidden = events.length === 0;
-    clear($("door-event"), events.map((event) => el("option", { value: event.id, text: `${event.title} - ${formatDate(event.startsAt)}` })));
+    $("my-email").textContent = user.email;
+    await loadAssigned();
+    loadWork();
   } catch (error) {
     if (error instanceof ApiError && error.code === "UNAUTHENTICATED") return goToLogin("checkin.html");
     $("door-error").textContent = error.code === "NETWORK" ? error.message : "We could not load your events. Please try again.";

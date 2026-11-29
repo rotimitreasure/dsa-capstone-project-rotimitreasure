@@ -63,6 +63,7 @@ function summarizeEvent(event) {
     venue: event.venue,
     startsAt: event.startsAt,
     status: event.status,
+    imageUrl: event.imageVersion ? `/api/events/${encodeURIComponent(event.id)}/image?v=${encodeURIComponent(event.imageVersion)}` : null,
     cheapestPriceKobo: tiers.length ? Math.min(...tiers.map((tier) => tier.priceKobo)) : null,
     seatsLeft: tiers.reduce((total, tier) => total + tier.available, 0),
   };

@@ -12,6 +12,12 @@ function tierView(tier) {
   };
 }
 
+// The address of the organizer's picture, or null. The version in the address changes
+// whenever the picture does, so a browser never keeps showing an old one.
+function imageUrl(event) {
+  return event.imageVersion ? `/api/events/${encodeURIComponent(event.id)}/image?v=${encodeURIComponent(event.imageVersion)}` : null;
+}
+
 function eventView(event) {
   return {
     id: event.id,
@@ -21,6 +27,7 @@ function eventView(event) {
     startsAt: event.startsAt,
     status: event.status,
     organizerId: event.organizerId,
+    imageUrl: imageUrl(event),
     tiers: [...event.ticketTiers.values()].map(tierView),
   };
 }
@@ -58,4 +65,5 @@ function myBookingView(event, booking, now) {
   };
 }
 
-module.exports = { tierView, eventView, bookingView, myBookingView };
+module.exports = {
+  imageUrl, tierView, eventView, bookingView, myBookingView };

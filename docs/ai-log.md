@@ -290,3 +290,49 @@ I gave Claude the Build 9 document and asked for: a signed QR code on every paid
 ### Verification
 
 37 new tests: a forged code, an edited code, a code signed with another secret, a duplicate scan that shows the first time, a cancelled booking's code, a wrong role, a staff member not assigned to the event, two staff scanning at the same moment (exactly one admitted), the rate limit answering 429 with a wait time, the headers on every answer, and the QR encoder. All 413 tests pass.
+
+
+## Build 9 follow-up - problems found on the live site
+
+### Prompt 1: after hosting on Render
+
+I put the site on Render and tested it with my phone. I told Claude two things: a staff account saw "No events yet" at the door, and organizers should be able to add and change the picture of an event instead of always getting generated artwork.
+
+### What Claude Returned
+
+An `event_images` table, three endpoints (see, replace and remove a picture), `public/js/image.js` (shrinks the photo on the phone), picture controls in the organizer page, a clearer empty door page that shows the staff member's email and the steps, and a seed script that repairs a missing staff assignment. Tests: `src/eventImage_test.js` and an extra seed test.
+
+### Problems Found During Review
+
+- The "No events yet" page is the correct answer for a staff account that no organizer has assigned. Staff can only scan for events they are assigned to (a security rule from Build 9). The real problem was that the page did not tell the person what to do. It now shows their email and the three steps. The demo seed also assigned `staff@demo.com` only when it created the first event, so running it again never repaired a missing assignment. It now assigns on every run.
+- A picture must never be trusted because of the name it claims. A file called "image/png" that is really a script is refused: the server checks the first bytes of the file. SVG pictures are not accepted at all, because they can carry scripts. The picture is also sent with a policy that stops anything in it from running.
+- The page helper `el()` refuses `data:` addresses on purpose, so my first preview did not show. I did not weaken the helper. The preview image is built by hand in one small function, with a comment explaining why.
+- A 4000 by 3000 photo of 821 KB became 114 KB after shrinking. Photos from a phone camera can be several MB, and the server limit is 1 MB per request, so the shrinking is needed, not just nice.
+- Known limitations, left on purpose: on Render's free plan pictures are lost when the database is wiped, like all other data; a picture can be seen by anyone who knows its address (it is shown on the public page anyway).
+
+### Verification
+
+All 421 automated tests pass, including a test that a fake picture is refused, one that only the event's own organizer can change it, and one that the seed repairs a lost staff assignment. I also tried it in a real browser at phone size: upload a large photo, see it on the event cards and the event page, and see the new staff empty page. No page errors appeared.
+
+
+## Build 11 - Staff ask to work an event (my own extension)
+
+### Prompt 1: a feature to stand out
+
+Staff could only work events that an organizer added them to. I asked Claude whether staff could offer to work an event, and it explained why the rule exists (the scanner decides who gets in, so the organizer must decide who can use it). I then asked for a request feature where the organizer still decides. We agreed that a declined person may ask again.
+
+### What Claude Returned
+
+A `staff_requests` table (one row per person per event), repository methods to ask, list, answer and withdraw, `src/services/staffRequestService.js`, six endpoints, a "Find events to work" section on the door page, a "Staff requests" block with Approve and Decline on the organizer page, a second demo staff account with a waiting request, and `src/staffRequest_test.js` (12 tests).
+
+### Problems Found During Review
+
+- The risk of this feature is a staff member giving themselves access. The service only lets the event's own organizer answer, a request can be answered once, and approval is the only way (besides the organizer adding an email) that a row is added to `staff_assignments`. The tests try the attacker's side: an attendee, another organizer and the staff member themselves all get FORBIDDEN, and a request id from another event is refused.
+- "Ask again after a decline" could let someone spam the organizer. One row per person per event solves it: asking again turns the same row back into PENDING, and asking while waiting is refused.
+- If an organizer adds a person by email while that person has a waiting request, the request would have stayed PENDING forever. Adding by email now marks it approved.
+- A call to a function that did not exist (`searchEvents` instead of `listEvents`) was found when I ran the staff screen in a real browser, not by the unit tests, because the tests do not load the page scripts. It was fixed in one line.
+- Known limitation, left on purpose: an organizer cannot take access back from a staff member after approving (they would need a "remove staff" button). This is a good next step.
+
+### Verification
+
+12 new tests plus a seed test: ask, wait, approve, decline and ask again, one answer only, only the event's organizer, another event's request id, wrong roles, draft and started events, already assigned, withdraw, and two staff asking for one event. In a real browser I asked as staff, saw the request as organizer, approved one and declined one, and the staff page showed "You work this event" and "Declined, Ask again". All 433 tests pass.
